@@ -4,7 +4,9 @@
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
   let info = null;
+  let me = null; // the signed-in manager
   let settings = null;
+  let payPeriods = [];
   let employees = [];
   let auditOffset = 0;
 
@@ -16,9 +18,9 @@
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && path.startsWith('/api/admin/') && !/login|setup/.test(path)) {
+    if (res.status === 401 && data.code === 'login_required') {
       showLogin();
-      throw new Error('Session expired. Please log in again.');
+      throw new Error('Please log in again.');
     }
     if (!res.ok) throw new Error(data.error || 'Something went wrong.');
     return data;
@@ -36,6 +38,12 @@
       e.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
     }
     return e;
+  }
+
+  // Confirmations and short questions. The demo supplies window.ask, an in-page dialog.
+  function ask(message, opts = {}) {
+    if (window.ask) return window.ask(message, opts);
+    return Promise.resolve(opts.input ? window.prompt(message, '') : window.confirm(message));
   }
 
   function toast(msg) {
@@ -59,6 +67,7 @@
   const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const fmtDayYear = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const fmtFull = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const fmtRange = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const h2 = (n) => Number(n || 0).toFixed(2);
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -72,8 +81,8 @@
   async function init() {
     info = await api('GET', '/api/info');
     document.title = `${info.company_name} Time Clock Admin`;
+    if (info.setup_needed) { showLogin(); return; }
     try {
-      await api('GET', '/api/admin/me');
       await enterAdmin();
     } catch {
       showLogin();
@@ -81,35 +90,44 @@
   }
 
   function showLogin() {
+    me = null;
     $('adminView').classList.add('hidden');
     $('loginView').classList.remove('hidden');
-    const setup = !info.admin_pin_set;
+    const setup = !!(info && info.setup_needed);
     $('loginHint').textContent = setup
-      ? 'First-time setup: choose an admin PIN (4-8 digits). You will use it to manage employees and hours.'
-      : 'Enter the admin PIN.';
-    $('loginConfirmWrap').classList.toggle('hidden', !setup);
-    $('loginBtn').textContent = setup ? 'Set admin PIN' : 'Log in';
-    $('loginPin').value = '';
+      ? 'First-time setup: create the first manager account. You can add other managers after.'
+      : 'Log in with your manager account.';
+    for (const f of document.querySelectorAll('.setup-only')) f.classList.toggle('hidden', !setup);
+    $('loginName').required = setup;
+    $('loginConfirm').required = setup;
+    $('loginCode').required = setup;
+    $('loginPassword').autocomplete = setup ? 'new-password' : 'current-password';
+    $('loginBtn').textContent = setup ? 'Create account' : 'Log in';
+    $('loginPassword').value = '';
     $('loginConfirm').value = '';
-    $('loginPin').focus();
+    (setup ? $('loginName') : ($('loginEmail').value ? $('loginPassword') : $('loginEmail'))).focus();
   }
 
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('loginErr').textContent = '';
-    const pin = $('loginPin').value.trim();
+    const email = $('loginEmail').value.trim();
+    const password = $('loginPassword').value;
+    $('loginBtn').disabled = true;
     try {
-      if (!info.admin_pin_set) {
-        if (pin !== $('loginConfirm').value.trim()) throw new Error('PINs do not match.');
-        await api('POST', '/api/admin/setup', { pin });
-        info.admin_pin_set = true;
+      if (info.setup_needed) {
+        if (password !== $('loginConfirm').value) throw new Error('Passwords do not match.');
+        await api('POST', '/api/admin/setup', { name: $('loginName').value, email, password, setup_code: $('loginCode').value.trim() });
+        info.setup_needed = false;
       } else {
-        await api('POST', '/api/admin/login', { pin });
+        await api('POST', '/api/admin/login', { email, password });
       }
       await enterAdmin();
     } catch (err) {
       $('loginErr').textContent = err.message;
-      $('loginPin').value = '';
+      $('loginPassword').value = '';
+    } finally {
+      $('loginBtn').disabled = false;
     }
   });
 
@@ -118,14 +136,23 @@
     showLogin();
   });
 
+  const canEdit = () => !!me && me.role === 'admin';
+
   async function enterAdmin() {
+    me = await api('GET', '/api/admin/me');
     settings = await api('GET', '/api/admin/settings');
+    payPeriods = (await api('GET', '/api/admin/pay-periods')).periods;
+    document.body.classList.toggle('role-viewer', !canEdit());
     $('adminTitle').textContent = settings.company_name;
+    $('meName').textContent = me.name;
+    $('meAvatar').textContent = initials(me.name);
+    $('meRole').textContent = canEdit() ? 'Admin' : 'Viewer (read only)';
+    $('pwUser').value = me.email;
     $('loginView').classList.add('hidden');
     $('adminView').classList.remove('hidden');
     await loadEmployees();
     initDates();
-    showTab(employees.length ? 'dashboard' : 'employees');
+    showTab(employees.length || !canEdit() ? 'dashboard' : 'employees');
   }
 
   // ---------- tabs ----------
@@ -135,6 +162,7 @@
     punches: loadPunches,
     employees: renderEmployees,
     settings: renderSettings,
+    access: loadAccess,
     audit: () => { auditOffset = 0; $('auBody').innerHTML = ''; return loadAudit(); },
   };
 
@@ -210,14 +238,14 @@
         otCell(e.week.overtime),
         el('td', { class: 'num' }, el('b', {}, h2(e.week.total))),
         el('td', { class: 'actions' }, e.clocked_in_at
-          ? el('button', { class: 'btn small', onclick: () => adminClockOut(e) }, 'Clock out')
+          ? el('button', { class: 'btn small edit-only', onclick: () => adminClockOut(e) }, 'Clock out')
           : ''),
       ));
     }
   }
 
   async function adminClockOut(e) {
-    if (!confirm(`Clock out ${e.name} now?`)) return;
+    if (!(await ask(`Clock out ${e.name} now?`, { ok: 'Clock out' }))) return;
     try {
       await api('POST', `/api/admin/employees/${e.id}/clock-out`);
       toast(`${e.name} clocked out.`);
@@ -226,33 +254,56 @@
   }
 
   // ---------- dates ----------
+  // Pay periods are semi-monthly: the 1st to the 15th, and the 16th to the end of the month.
+  function periodLabel(p) {
+    const from = parseDateStr(p.from);
+    const to = parseDateStr(p.to);
+    return fmtRange.formatRange ? fmtRange.formatRange(from, to) : `${fmtRange.format(from)} to ${fmtRange.format(to)}`;
+  }
+
+  function fillPeriods() {
+    const sel = $('tsPreset');
+    sel.innerHTML = '';
+    sel.appendChild(el('optgroup', { label: 'Pay periods' }, payPeriods.map((p, i) =>
+      el('option', { value: `pp:${p.from}:${p.to}` }, periodLabel(p) + (i === 0 ? ' (current)' : i === 1 ? ' (last)' : '')))));
+    sel.appendChild(el('optgroup', { label: 'Other' },
+      el('option', { value: 'this_week' }, 'This workweek'),
+      el('option', { value: 'last_week' }, 'Last workweek'),
+      el('option', { value: 'custom' }, 'Custom dates')));
+  }
+
   function initDates() {
-    const today = new Date();
-    const ws = weekStart(today);
-    $('puFrom').value = dateStr(ws);
-    $('puTo').value = dateStr(addDays(ws, 6));
-    applyPreset('this_week');
+    fillPeriods();
+    const cur = payPeriods[0];
+    $('puFrom').value = cur.from;
+    $('puTo').value = cur.to;
+    applyPreset(`pp:${cur.from}:${cur.to}`);
   }
 
   function applyPreset(p) {
-    const today = new Date();
-    const ws = weekStart(today);
+    const ws = weekStart(new Date());
     let from; let to;
-    switch (p) {
-      case 'this_week': from = ws; to = addDays(ws, 6); break;
-      case 'last_week': from = addDays(ws, -7); to = addDays(ws, -1); break;
-      case 'last_2_weeks': from = addDays(ws, -14); to = addDays(ws, -1); break;
-      case 'this_month': from = new Date(today.getFullYear(), today.getMonth(), 1); to = new Date(today.getFullYear(), today.getMonth() + 1, 0); break;
-      case 'last_month': from = new Date(today.getFullYear(), today.getMonth() - 1, 1); to = new Date(today.getFullYear(), today.getMonth(), 0); break;
-      default: return;
+    if (p.startsWith('pp:')) {
+      [, from, to] = p.split(':');
+    } else if (p === 'this_week') {
+      from = dateStr(ws); to = dateStr(addDays(ws, 6));
+    } else if (p === 'last_week') {
+      from = dateStr(addDays(ws, -7)); to = dateStr(addDays(ws, -1));
+    } else {
+      return;
     }
     $('tsPreset').value = p;
-    $('tsFrom').value = dateStr(from);
-    $('tsTo').value = dateStr(to);
+    $('tsFrom').value = from;
+    $('tsTo').value = to;
   }
 
   $('tsPreset').addEventListener('change', () => { applyPreset($('tsPreset').value); loadTimesheet(); });
-  for (const id of ['tsFrom', 'tsTo']) $(id).addEventListener('change', () => { $('tsPreset').value = 'custom'; });
+  for (const id of ['tsFrom', 'tsTo']) {
+    $(id).addEventListener('change', () => {
+      const match = payPeriods.find((p) => p.from === $('tsFrom').value && p.to === $('tsTo').value);
+      $('tsPreset').value = match ? `pp:${match.from}:${match.to}` : 'custom';
+    });
+  }
 
   // ---------- timesheets ----------
   async function loadTimesheet() {
@@ -266,7 +317,7 @@
     const rules = [];
     rules.push(r.rules.weeklyOtHours > 0 ? `Overtime after ${r.rules.weeklyOtHours} hours per week` : 'No weekly overtime');
     if (r.rules.dailyOtHours > 0) rules.push(`or ${r.rules.dailyOtHours} hours per day`);
-    $('tsRules').textContent = `${rules.join(' ')}. Workweek starts ${DAYS[r.rules.weekStartDay]}. Hours are decimal (7.50 = 7 h 30 m). Click an employee for a daily breakdown.`;
+    $('tsRules').textContent = `${rules.join(' ')}. Workweek starts ${DAYS[r.rules.weekStartDay]}. Overtime is counted by workweek, so a week that starts in the previous pay period counts those hours too. Hours are decimal (7.50 = 7 h 30 m). Click an employee for a daily breakdown.`;
 
     const worked = r.rows.filter((x) => x.total > 0).length;
     const otCount = r.rows.filter((x) => x.overtime > 0).length;
@@ -384,7 +435,7 @@
           : el('span', { class: 'tag in dot' }, 'Still clocked in')),
         el('td', { class: 'num' }, h2((end - p.clock_in) / 3600000)),
         el('td', {}, p.edited ? el('span', { class: 'tag edited' }, 'Edited') : '', p.note ? ` ${p.note}` : ''),
-        el('td', { class: 'actions' }, el('button', { class: 'btn small', onclick: () => openPunchDlg(p) }, 'Edit')),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small edit-only', onclick: () => openPunchDlg(p) }, 'Edit')),
       ));
     }
   }
@@ -439,7 +490,7 @@
 
   $('pdDelete').addEventListener('click', async () => {
     if (!editingPunch) return;
-    const reason = prompt('Delete this punch? Enter a reason (optional):', '');
+    const reason = await ask('Delete this punch? This cannot be undone. Enter a reason (optional):', { input: true, placeholder: 'Reason (optional)', ok: 'Delete punch', danger: true });
     if (reason === null) return;
     try {
       await api('DELETE', `/api/admin/punches/${editingPunch.id}?reason=${encodeURIComponent(reason)}`);
@@ -461,7 +512,7 @@
     const body = $('empBody');
     body.innerHTML = '';
     if (!employees.length) {
-      body.appendChild(emptyRow(4, 'No employees yet. Click "Add employee" to get started.'));
+      body.appendChild(emptyRow(4, canEdit() ? 'No employees yet. Click "Add employee" to get started.' : 'No employees yet.'));
       return;
     }
     for (const e of employees) {
@@ -471,7 +522,7 @@
           e.active ? el('span', { class: 'tag dot accent' }, 'Active') : el('span', { class: 'tag inactive' }, 'Inactive'),
           e.clocked_in_at ? [' ', el('span', { class: 'tag in dot' }, 'Clocked in')] : ''),
         el('td', { class: 'muted' }, fmtDayYear.format(new Date(e.created_at))),
-        el('td', { class: 'actions' }, el('button', { class: 'btn small', onclick: () => openEmpDlg(e) }, 'Edit')),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small edit-only', onclick: () => openEmpDlg(e) }, 'Edit')),
       ));
     }
   }
@@ -531,9 +582,10 @@
     $('setWeekly').value = settings.weekly_ot_hours;
     $('setDaily').value = settings.daily_ot_hours;
     $('setWeekStart').value = String(settings.week_start_day);
-    $('setAdminPin').value = '';
-    $('setAdminPin2').value = '';
+    $('setTz').textContent = settings.time_zone ? `Days, weeks and pay periods follow the server's time zone: ${settings.time_zone}.` : '';
+    for (const f of $('setForm').querySelectorAll('input, select')) f.disabled = !canEdit();
     $('setErr').textContent = '';
+    $('pwErr').textContent = '';
   }
 
   $('setForm').addEventListener('submit', async (e) => {
@@ -546,11 +598,6 @@
       daily_ot_hours: Number($('setDaily').value),
       week_start_day: Number($('setWeekStart').value),
     };
-    const np = $('setAdminPin').value.trim();
-    if (np) {
-      if (np !== $('setAdminPin2').value.trim()) { $('setErr').textContent = 'Admin PINs do not match.'; return; }
-      body.new_admin_pin = np;
-    }
     try {
       settings = await api('PUT', '/api/admin/settings', body);
       $('adminTitle').textContent = settings.company_name;
@@ -558,6 +605,156 @@
       renderSettings();
     } catch (err) {
       $('setErr').textContent = err.message;
+    }
+  });
+
+  $('pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pwErr').textContent = '';
+    if ($('pwNew').value !== $('pwNew2').value) { $('pwErr').textContent = 'New passwords do not match.'; return; }
+    try {
+      await api('PUT', '/api/admin/me/password', { current_password: $('pwCurrent').value, new_password: $('pwNew').value });
+      $('pwForm').reset();
+      $('pwUser').value = me.email;
+      toast('Password changed.');
+    } catch (err) {
+      $('pwErr').textContent = err.message;
+    }
+  });
+
+  // ---------- access: managers and tablets ----------
+  function ago(ms) {
+    if (!ms) return 'Never';
+    const mins = Math.floor((Date.now() - ms) / 60000);
+    if (mins < 2) return 'Just now';
+    if (mins < 60) return `${mins} minutes ago`;
+    if (mins < 48 * 60) return `${Math.floor(mins / 60)} hours ago`;
+    return fmtDayYear.format(new Date(ms));
+  }
+
+  async function loadAccess() {
+    const [managers, devices] = await Promise.all([api('GET', '/api/admin/managers'), api('GET', '/api/admin/devices')]);
+    const mb = $('mgrBody');
+    mb.innerHTML = '';
+    for (const m of managers) {
+      mb.appendChild(el('tr', {},
+        el('td', {}, person(m.name, m.id === me.id ? `${m.email} (you)` : m.email)),
+        el('td', {},
+          m.role === 'admin' ? el('span', { class: 'tag accent' }, 'Admin') : el('span', { class: 'tag' }, 'Viewer'),
+          m.active ? '' : [' ', el('span', { class: 'tag inactive' }, 'Inactive')]),
+        el('td', { class: 'muted' }, ago(m.last_login_at)),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small', onclick: () => openMgrDlg(m) }, 'Edit')),
+      ));
+    }
+    const db = $('devBody');
+    db.innerHTML = '';
+    if (!devices.length) db.appendChild(emptyRow(4, 'No tablets set up yet. Click "Set up a tablet" to connect the shop tablet.'));
+    for (const d of devices) {
+      db.appendChild(el('tr', {},
+        el('td', {}, el('b', {}, d.name)),
+        el('td', { class: 'muted' }, fmtDayYear.format(new Date(d.created_at))),
+        el('td', { class: 'muted' }, ago(d.last_seen_at)),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small danger', onclick: () => removeDevice(d) }, 'Remove')),
+      ));
+    }
+  }
+
+  async function removeDevice(d) {
+    if (!(await ask(`Remove "${d.name}"? It will stop working as a time clock until it is set up again.`, { ok: 'Remove tablet', danger: true }))) return;
+    try {
+      await api('DELETE', `/api/admin/devices/${d.id}`);
+      toast(`${d.name} removed.`);
+      loadAccess();
+    } catch (err) { toast(err.message); }
+  }
+
+  let editingMgr = null;
+  function openMgrDlg(m) {
+    editingMgr = m;
+    $('mgrDlgTitle').textContent = m ? `Edit ${m.name}` : 'Add manager';
+    $('mdName').value = m ? m.name : '';
+    $('mdEmail').value = m ? m.email : '';
+    $('mdRole').value = m ? m.role : 'viewer';
+    $('mdPassword').value = '';
+    $('mdPassword').required = !m;
+    $('mdPasswordLabel').textContent = m ? 'New password' : 'Password';
+    $('mdPasswordHint').textContent = m
+      ? 'Leave blank to keep their current password. Setting one signs them out everywhere.'
+      : 'At least 10 characters. Give it to them privately; they can change it under Settings.';
+    $('mdActiveWrap').classList.toggle('hidden', !m);
+    $('mdActive').checked = m ? !!m.active : true;
+    $('mdErr').textContent = '';
+    $('mgrDlg').showModal();
+    $('mdName').focus();
+  }
+
+  $('mgrAdd').addEventListener('click', () => openMgrDlg(null));
+  $('mdCancel').addEventListener('click', () => $('mgrDlg').close());
+  $('mdRandom').addEventListener('click', () => {
+    // 4 groups of 4 letters/digits, without look-alike characters.
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const arr = new Uint32Array(16);
+    crypto.getRandomValues(arr);
+    const s = Array.from(arr, (n) => chars[n % chars.length]).join('');
+    $('mdPassword').value = s.match(/.{4}/g).join('-');
+  });
+
+  $('mgrForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('mdErr').textContent = '';
+    const body = { name: $('mdName').value, email: $('mdEmail').value, role: $('mdRole').value };
+    if ($('mdPassword').value) body.password = $('mdPassword').value;
+    try {
+      if (editingMgr) {
+        body.active = $('mdActive').checked;
+        await api('PUT', `/api/admin/managers/${editingMgr.id}`, body);
+      } else {
+        await api('POST', '/api/admin/managers', body);
+      }
+      $('mgrDlg').close();
+      toast(body.password ? `Saved ${body.name.trim()}. Password: ${body.password}` : `Saved ${body.name.trim()}.`);
+      if (editingMgr && editingMgr.id === me.id) me = await api('GET', '/api/admin/me');
+      loadAccess().catch((err) => toast(err.message));
+    } catch (err) {
+      $('mdErr').textContent = err.message;
+    }
+  });
+
+  let pairTimer = null;
+  $('devAdd').addEventListener('click', () => {
+    $('dvName').value = '';
+    $('dvErr').textContent = '';
+    $('devStep1').classList.remove('hidden');
+    $('devStep2').classList.add('hidden');
+    $('dvCreate').classList.remove('hidden');
+    $('devDlg').showModal();
+    $('dvName').focus();
+  });
+  $('dvCancel').addEventListener('click', () => $('devDlg').close());
+  $('devDlg').addEventListener('close', () => {
+    clearInterval(pairTimer);
+    if (!$('adminView').classList.contains('hidden')) loadAccess().catch(() => {});
+  });
+  $('devForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('dvErr').textContent = '';
+    try {
+      const r = await api('POST', '/api/admin/devices/pairing-code', { name: $('dvName').value.trim() || undefined });
+      $('dvCode').textContent = r.code;
+      $('devStep1').classList.add('hidden');
+      $('devStep2').classList.remove('hidden');
+      $('dvCreate').classList.add('hidden');
+      const tick = () => {
+        const left = Math.max(0, Math.round((r.expires_at - Date.now()) / 60000));
+        $('dvExpires').textContent = left > 0
+          ? `For "${r.name}". Works once. Expires in ${left} minute${left === 1 ? '' : 's'}.`
+          : 'This code has expired. Close and get a new one.';
+      };
+      tick();
+      clearInterval(pairTimer);
+      pairTimer = setInterval(tick, 15000);
+    } catch (err) {
+      $('dvErr').textContent = err.message;
     }
   });
 
@@ -573,12 +770,20 @@
     employee_updated: 'Employee updated',
     settings_changed: 'Settings changed',
     admin_pin_set: 'Admin PIN set',
+    manager_created: 'Manager added',
+    manager_updated: 'Manager updated',
+    device_paired: 'Tablet set up',
+    device_removed: 'Tablet removed',
+    pairing_code_created: 'Tablet code created',
+    backup_downloaded: 'Backup downloaded',
   };
 
   const ACTION_STYLE = {
     clock_in: 'in', clock_out: '', admin_clock_out: 'edited', punch_added: 'edited',
     punch_edited: 'edited', punch_deleted: 'inactive', employee_created: 'accent',
     employee_updated: 'accent', settings_changed: 'accent', admin_pin_set: 'accent',
+    manager_created: 'accent', manager_updated: 'accent', device_paired: 'accent',
+    device_removed: 'inactive', pairing_code_created: '', backup_downloaded: '',
   };
 
   async function loadAudit() {
@@ -592,7 +797,7 @@
         el('td', {}, el('span', { class: `tag ${ACTION_STYLE[a.action] || ''}` }, ACTIONS[a.action] || a.action)),
         el('td', {}, a.employee_name || ''),
         el('td', { class: 'muted' }, a.details),
-        el('td', { class: 'muted' }, a.actor === 'kiosk' ? 'Time clock' : 'Admin'),
+        el('td', { class: 'muted' }, a.actor === 'kiosk' ? 'Time clock' : a.actor),
       ));
     }
     if (!body.children.length) body.appendChild(emptyRow(5, 'Nothing recorded yet.'));

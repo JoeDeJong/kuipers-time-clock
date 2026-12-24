@@ -48,6 +48,25 @@
     </main>
   </div>
 
+  <!-- One-time tablet setup: shown until a manager pairs this tablet -->
+  <div class="overlay hidden" id="pairView">
+    <div class="card pair-card">
+      <div class="lang-switch pair-lang" role="group" aria-label="Language / Idioma">
+        <button type="button" data-lang="en" lang="en">English</button>
+        <button type="button" data-lang="es" lang="es">Español</button>
+      </div>
+      <div class="confirm-icon pair"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></span></div>
+      <h1 data-i18n="pairTitle">Set up this tablet</h1>
+      <p class="muted" data-i18n="pairHelp">A manager can create a 6-digit setup code in Admin, under Settings, Time clock tablets.</p>
+      <form id="pairForm" autocomplete="off">
+        <input id="pairCode" class="pair-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" data-i18n-label="pairCode" aria-label="Setup code">
+        <button class="big-btn in" id="pairBtn" type="submit" data-i18n="pairButton">Set up</button>
+      </form>
+      <div class="pin-msg" id="pairMsg"></div>
+      <a class="cancel-btn pair-admin" href="/admin" data-i18n="pairAdmin">Manager log in</a>
+    </div>
+  </div>
+
   <!-- Employee status: choose Clock In / Clock Out -->
   <div class="overlay hidden" id="statusView">
     <div class="card">

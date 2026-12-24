@@ -5,6 +5,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
+// scrypt cost for manager passwords (a few tens of ms per check).
+const SCRYPT = { N: 16384, r: 8, p: 1 };
+
 const DEFAULT_SETTINGS = {
   company_name: 'Kuipers',
   weekly_ot_hours: '40',
@@ -56,6 +59,45 @@ function open(dbPath) {
       details      TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
+
+    -- Managers log in to the admin pages with email + password.
+    -- role: 'admin' (full access) or 'viewer' (read-only).
+    CREATE TABLE IF NOT EXISTS managers (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      name           TEXT NOT NULL,
+      email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      password_hash  TEXT NOT NULL,
+      role           TEXT NOT NULL DEFAULT 'admin',
+      active         INTEGER NOT NULL DEFAULT 1,
+      created_at     INTEGER NOT NULL,
+      last_login_at  INTEGER
+    );
+
+    -- Logged-in manager sessions (only a hash of the cookie token is stored).
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash  TEXT PRIMARY KEY,
+      manager_id  INTEGER NOT NULL REFERENCES managers(id),
+      created_at  INTEGER NOT NULL,
+      expires_at  INTEGER NOT NULL
+    );
+
+    -- Tablets allowed to clock employees in and out.
+    CREATE TABLE IF NOT EXISTS devices (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      name          TEXT NOT NULL,
+      token_hash    TEXT NOT NULL UNIQUE,
+      created_at    INTEGER NOT NULL,
+      last_seen_at  INTEGER,
+      revoked       INTEGER NOT NULL DEFAULT 0
+    );
+
+    -- Short-lived one-time codes for pairing a tablet.
+    CREATE TABLE IF NOT EXISTS pairing_codes (
+      code_hash   TEXT PRIMARY KEY,
+      name        TEXT NOT NULL,
+      created_by  TEXT NOT NULL,
+      expires_at  INTEGER NOT NULL
+    );
   `);
 
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
@@ -107,7 +149,6 @@ class Store {
       daily_ot_hours: Number(this.getSetting('daily_ot_hours')),
       week_start_day: Number(this.getSetting('week_start_day')),
       pin_length: Number(this.getSetting('pin_length')),
-      admin_pin_set: !!this.getSetting('admin_pin_hash'),
     };
   }
 
@@ -117,18 +158,6 @@ class Store {
       dailyOtHours: Number(this.getSetting('daily_ot_hours')) || 0,
       weekStartDay: Number(this.getSetting('week_start_day')) || 0,
     };
-  }
-
-  checkAdminPin(pin) {
-    const h = this.getSetting('admin_pin_hash');
-    if (!h) return false;
-    const a = Buffer.from(h, 'hex');
-    const b = Buffer.from(this.hashPin('admin:' + pin), 'hex');
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  }
-
-  setAdminPin(pin) {
-    this.setSetting('admin_pin_hash', this.hashPin('admin:' + pin));
   }
 
   // ---------- employees ----------
@@ -227,6 +256,150 @@ class Store {
     this.db.prepare('DELETE FROM punches WHERE id = ?').run(id);
   }
 
+  // ---------- managers ----------
+  static hashPassword(password) {
+    const salt = crypto.randomBytes(16);
+    const hash = crypto.scryptSync(String(password), salt, 32, SCRYPT);
+    return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+  }
+
+  static verifyPassword(password, stored) {
+    const [kind, saltHex, hashHex] = String(stored || '').split('$');
+    if (kind !== 'scrypt' || !saltHex || !hashHex) return false;
+    const expected = Buffer.from(hashHex, 'hex');
+    const actual = crypto.scryptSync(String(password), Buffer.from(saltHex, 'hex'), expected.length, SCRYPT);
+    return crypto.timingSafeEqual(expected, actual);
+  }
+
+  countManagers() {
+    return this.db.prepare('SELECT COUNT(*) AS n FROM managers').get().n;
+  }
+
+  countActiveAdmins(exceptId = 0) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM managers WHERE role = 'admin' AND active = 1 AND id != ?").get(exceptId).n;
+  }
+
+  listManagers() {
+    return this.db.prepare('SELECT id, name, email, role, active, created_at, last_login_at FROM managers ORDER BY active DESC, name COLLATE NOCASE')
+      .all().map(plain);
+  }
+
+  getManager(id) {
+    const r = this.db.prepare('SELECT id, name, email, role, active, created_at, last_login_at FROM managers WHERE id = ?').get(id);
+    return r ? plain(r) : null;
+  }
+
+  findManagerByEmail(email) {
+    const r = this.db.prepare('SELECT * FROM managers WHERE email = ?').get(String(email || '').trim());
+    return r ? plain(r) : null;
+  }
+
+  createManager({ name, email, password, role }) {
+    const r = this.db.prepare('INSERT INTO managers (name, email, password_hash, role, active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
+      .run(name, email, Store.hashPassword(password), role, Date.now());
+    return Number(r.lastInsertRowid);
+  }
+
+  updateManager(id, { name, email, password, role, active }) {
+    if (name != null) this.db.prepare('UPDATE managers SET name = ? WHERE id = ?').run(name, id);
+    if (email != null) this.db.prepare('UPDATE managers SET email = ? WHERE id = ?').run(email, id);
+    if (password != null) this.db.prepare('UPDATE managers SET password_hash = ? WHERE id = ?').run(Store.hashPassword(password), id);
+    if (role != null) this.db.prepare('UPDATE managers SET role = ? WHERE id = ?').run(role, id);
+    if (active != null) this.db.prepare('UPDATE managers SET active = ? WHERE id = ?').run(active ? 1 : 0, id);
+  }
+
+  touchManagerLogin(id, now = Date.now()) {
+    this.db.prepare('UPDATE managers SET last_login_at = ? WHERE id = ?').run(now, id);
+  }
+
+  // ---------- sessions ----------
+  static tokenHash(token) {
+    return crypto.createHash('sha256').update(String(token)).digest('hex');
+  }
+
+  createSession(managerId, ttlMs, now = Date.now()) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    this.db.prepare('INSERT INTO sessions (token_hash, manager_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+      .run(Store.tokenHash(token), managerId, now, now + ttlMs);
+    return token;
+  }
+
+  // The active manager for a session token, or null.
+  sessionManager(token, now) {
+    if (!token) return null;
+    const r = this.db.prepare(`
+      SELECT s.token_hash, s.expires_at, m.id, m.name, m.email, m.role, m.active
+      FROM sessions s JOIN managers m ON m.id = s.manager_id WHERE s.token_hash = ?`).get(Store.tokenHash(token));
+    if (!r || r.expires_at < now || !r.active) return null;
+    return plain(r);
+  }
+
+  extendSession(tokenHash, expiresAt) {
+    this.db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(expiresAt, tokenHash);
+  }
+
+  endSession(token) {
+    if (token) this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(Store.tokenHash(token));
+  }
+
+  // Signs a manager out everywhere (after a password change or deactivation).
+  endSessionsFor(managerId, exceptToken = null) {
+    this.db.prepare('DELETE FROM sessions WHERE manager_id = ? AND token_hash != ?')
+      .run(managerId, exceptToken ? Store.tokenHash(exceptToken) : '');
+  }
+
+  purgeExpired(now) {
+    this.db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+    this.db.prepare('DELETE FROM pairing_codes WHERE expires_at < ?').run(now);
+  }
+
+  // ---------- devices (time clock tablets) ----------
+  createPairingCode(name, createdBy, ttlMs, now = Date.now()) {
+    // 6 digits, single use, short-lived.
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    this.db.prepare('INSERT OR REPLACE INTO pairing_codes (code_hash, name, created_by, expires_at) VALUES (?, ?, ?, ?)')
+      .run(Store.tokenHash('pair:' + code), name, createdBy, now + ttlMs);
+    return code;
+  }
+
+  // Uses up a pairing code and returns the new device { id, name, token }, or null.
+  redeemPairingCode(code, now) {
+    return this.tx(() => {
+      const h = Store.tokenHash('pair:' + code);
+      const r = this.db.prepare('SELECT * FROM pairing_codes WHERE code_hash = ?').get(h);
+      if (!r) return null;
+      this.db.prepare('DELETE FROM pairing_codes WHERE code_hash = ?').run(h);
+      if (r.expires_at < now) return null;
+      const token = crypto.randomBytes(32).toString('base64url');
+      const res = this.db.prepare('INSERT INTO devices (name, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?)')
+        .run(r.name, Store.tokenHash(token), now, now);
+      return { id: Number(res.lastInsertRowid), name: r.name, token, created_by: r.created_by };
+    });
+  }
+
+  deviceForToken(token) {
+    if (!token) return null;
+    const r = this.db.prepare('SELECT id, name, last_seen_at FROM devices WHERE token_hash = ? AND revoked = 0').get(Store.tokenHash(token));
+    return r ? plain(r) : null;
+  }
+
+  touchDevice(id, now) {
+    this.db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').run(now, id);
+  }
+
+  listDevices() {
+    return this.db.prepare('SELECT id, name, created_at, last_seen_at FROM devices WHERE revoked = 0 ORDER BY created_at').all().map(plain);
+  }
+
+  getDevice(id) {
+    const r = this.db.prepare('SELECT id, name, created_at, last_seen_at FROM devices WHERE id = ? AND revoked = 0').get(id);
+    return r ? plain(r) : null;
+  }
+
+  revokeDevice(id) {
+    return this.db.prepare('UPDATE devices SET revoked = 1 WHERE id = ? AND revoked = 0').run(id).changes > 0;
+  }
+
   // ---------- audit ----------
   audit(actor, action, { employeeId = null, punchId = null, details = '' } = {}) {
     this.db.prepare('INSERT INTO audit_log (at, actor, action, employee_id, punch_id, details) VALUES (?, ?, ?, ?, ?, ?)')
@@ -248,4 +421,4 @@ function plain(row) {
   return { ...row };
 }
 
-module.exports = { open };
+module.exports = { open, Store };

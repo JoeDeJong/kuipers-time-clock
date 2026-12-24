@@ -2,13 +2,16 @@
 // screens can run inside a single page. Data is kept in this browser only.
 (function () {
   const H = window.__hours;
-  const KEY = 'kuipers-timeclock-demo-v1';
-  const DEMO_ADMIN_PIN = '9999';
+  const KEY = 'kuipers-timeclock-demo-v2';
   const DEMO_PINS = [['Maria Lopez', '1111'], ['Dave Kuipers', '2222'], ['Sam Chen', '3333']];
-  window.__demo = { adminPin: DEMO_ADMIN_PIN, pins: DEMO_PINS };
+  const DEMO_LOGINS = [
+    { name: 'Dave Kuipers', email: 'owner@example.com', password: 'demo-owner', role: 'admin' },
+    { name: 'Pat Office', email: 'viewer@example.com', password: 'demo-viewer', role: 'viewer' },
+  ];
+  window.__demo = { pins: DEMO_PINS, logins: DEMO_LOGINS };
 
   let state = null;
-  let adminSession = false;
+  let sessionManagerId = null; // who is logged in to admin in this page
   const failures = { count: 0, until: 0 };
 
   function save() {
@@ -17,7 +20,7 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && s.v === 1) return s;
+      if (s && s.v === 2) return s;
     } catch { /* ignore */ }
     return null;
   }
@@ -26,14 +29,23 @@
   function seed() {
     const now = Date.now();
     state = {
-      v: 1,
-      settings: { company_name: 'Kuipers', weekly_ot_hours: 40, daily_ot_hours: 0, week_start_day: 0, pin_length: 4, admin_pin: DEMO_ADMIN_PIN },
+      v: 2,
+      settings: { company_name: 'Kuipers', weekly_ot_hours: 40, daily_ot_hours: 0, week_start_day: 0, pin_length: 4 },
       employees: [],
       punches: [],
       audit: [],
-      ids: { e: 0, p: 0, a: 0 },
+      managers: [],
+      devices: [],
+      pairingCodes: [],
+      thisDevice: null, // the tablet this browser is paired as
+      ids: { e: 0, p: 0, a: 0, m: 0, d: 0 },
     };
-    const weekAgo = H.addDays(H.startOfDay(now), -21);
+    const weekAgo = H.addDays(H.startOfDay(now), -45);
+    for (const m of DEMO_LOGINS) {
+      state.managers.push({ id: ++state.ids.m, ...m, active: 1, created_at: weekAgo, last_login_at: m.role === 'admin' ? H.addDays(now, -1) : null });
+    }
+    state.devices.push({ id: ++state.ids.d, name: 'Shop floor tablet', created_at: weekAgo, last_seen_at: now });
+    state.thisDevice = state.ids.d;
     for (const [name, pin] of DEMO_PINS) {
       state.employees.push({ id: ++state.ids.e, name, pin, active: 1, created_at: weekAgo });
     }
@@ -42,7 +54,7 @@
       const id = ++state.ids.p;
       state.punches.push({ id, employee_id: empId, clock_in: cin, clock_out: cout, note: note || '', edited: edited ? 1 : 0, created_at: cin, updated_at: cout || cin });
       if (edited) {
-        audit('admin', 'punch_edited', empId, id, `was ${fmt(cin)} - (open); now ${fmt(cin)} - ${fmt(cout)} | ${note}`, cout + 3600000 * 15);
+        audit('Dave Kuipers', 'punch_edited', empId, id, `was ${fmt(cin)} - (open); now ${fmt(cin)} - ${fmt(cout)} | ${note}`, cout + 3600000 * 15);
       } else {
         audit('kiosk', 'clock_in', empId, id, fmt(cin), cin);
         if (cout) audit('kiosk', 'clock_out', empId, id, fmt(cout), cout);
@@ -50,7 +62,9 @@
     };
     const thisWeek = H.startOfWeek(now, 0);
     const today = H.startOfDay(now);
-    for (let day = H.addDays(thisWeek, -7); day < today; day = H.addDays(day, 1)) {
+    // Hours for this pay period and the one before it.
+    const lastPeriod = H.payPeriodFor(H.addDays(H.payPeriodFor(now).from, -1));
+    for (let day = H.startOfWeek(lastPeriod.from, 0); day < today; day = H.addDays(day, 1)) {
       const dow = new Date(day).getDay();
       if (dow === 0 || dow === 6) continue;
       add(1, at(day, 6), at(day, 17)); // Maria: 11 h days -> overtime
@@ -69,7 +83,7 @@
 
   state = load();
   if (!state) seed();
-  window.__demo.reset = () => { localStorage.removeItem(KEY); seed(); adminSession = false; };
+  window.__demo.reset = () => { localStorage.removeItem(KEY); seed(); sessionManagerId = null; };
 
   // ---------- helpers ----------
   class HttpError extends Error { constructor(status, msg, extra = {}) { super(msg); this.status = status; this.extra = extra; } }
@@ -168,13 +182,46 @@
 
   // ---------- routes ----------
   const routes = [];
-  const route = (method, pattern, handler, admin) => {
+  // auth: undefined = public, 'device' = paired tablet, 'view' = any manager, 'edit' = admins
+  const route = (method, pattern, handler, auth) => {
     const keys = [];
     const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-    routes.push({ method, re, keys, handler, admin: !!admin });
+    routes.push({ method, re, keys, handler, auth });
   };
+  const device = () => state.devices.find((d) => d.id === state.thisDevice) || null;
+  const manager = (id) => state.managers.find((m) => m.id === id) || null;
+  const publicManager = (m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, active: !!m.active, created_at: m.created_at, last_login_at: m.last_login_at });
+  const byEmail = (email) => state.managers.find((m) => m.email.toLowerCase() === String(email || '').trim().toLowerCase()) || null;
+  function requireEmail(email) {
+    const e = typeof email === 'string' ? email.trim() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new HttpError(400, 'Enter a valid email address.');
+    return e;
+  }
+  function requirePassword(pw) {
+    if (typeof pw !== 'string' || pw.length < 10) throw new HttpError(400, 'Password must be at least 10 characters.');
+    return pw;
+  }
+  function requireRole(role) {
+    if (role !== 'admin' && role !== 'viewer') throw new HttpError(400, 'Role must be "admin" or "viewer".');
+    return role;
+  }
 
-  route('GET', '/api/info', () => ({ company_name: state.settings.company_name, pin_length: state.settings.pin_length, admin_pin_set: true, server_time: now() }));
+  route('GET', '/api/info', () => {
+    const d = device();
+    return { company_name: state.settings.company_name, pin_length: state.settings.pin_length, server_time: now(), setup_needed: false, device: { paired: !!d, name: d ? d.name : null } };
+  });
+
+  route('POST', '/api/kiosk/pair', ({ body }) => {
+    const code = String(body.code || '').trim();
+    const i = state.pairingCodes.findIndex((c) => c.code === code);
+    const pc = i >= 0 ? state.pairingCodes.splice(i, 1)[0] : null;
+    if (!pc || pc.expires_at < now()) throw new HttpError(401, 'That setup code is not valid or has expired.', { code: 'bad_pairing_code' });
+    const d = { id: ++state.ids.d, name: pc.name, created_at: now(), last_seen_at: now() };
+    state.devices.push(d);
+    state.thisDevice = d.id;
+    audit(pc.created_by, 'device_paired', null, null, d.name);
+    return { ok: true, name: d.name };
+  });
 
   function kioskEmployee(body) {
     checkLock();
@@ -188,7 +235,7 @@
     const o = openPunch(e.id);
     const wk = currentWeek();
     return { name: e.name, clocked_in: !!o, clocked_in_at: o ? o.clock_in : null, week: summarize(hoursFor(e.id, wk.from, wk.to)) };
-  });
+  }, 'device');
   route('POST', '/api/kiosk/punch', ({ body }) => {
     const e = kioskEmployee(body);
     const t = now();
@@ -208,17 +255,80 @@
     } else throw new HttpError(400, 'Invalid action.');
     const wk = currentWeek();
     return { name: e.name, ...result, week: summarize(hoursFor(e.id, wk.from, wk.to)) };
-  });
+  }, 'device');
 
   route('POST', '/api/admin/login', ({ body }) => {
-    checkLock();
-    if (body.pin !== state.settings.admin_pin) { fail(); throw new HttpError(401, 'Wrong admin PIN.'); }
-    failures.count = 0;
-    adminSession = true;
+    const m = byEmail(body.email);
+    if (!m || m.password !== body.password || !m.active) throw new HttpError(401, 'Email or password is incorrect.');
+    m.last_login_at = now();
+    sessionManagerId = m.id;
     return { ok: true };
   });
-  route('POST', '/api/admin/logout', () => { adminSession = false; return { ok: true }; });
-  route('GET', '/api/admin/me', () => ({ ok: true }), true);
+  route('POST', '/api/admin/logout', () => { sessionManagerId = null; return { ok: true }; });
+  route('GET', '/api/admin/me', ({ me }) => publicManager(me), 'view');
+  route('PUT', '/api/admin/me/password', ({ me, body }) => {
+    if (body.current_password !== me.password) throw new HttpError(400, 'Your current password is incorrect.');
+    me.password = requirePassword(body.new_password);
+    audit(me.name, 'manager_updated', null, null, `${me.name} changed their password`);
+    return { ok: true };
+  }, 'view');
+
+  route('GET', '/api/admin/managers', () => [...state.managers].sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name)).map(publicManager), 'edit');
+  route('POST', '/api/admin/managers', ({ me, body }) => {
+    const name = requireName(body.name);
+    const email = requireEmail(body.email);
+    const role = requireRole(body.role);
+    const password = requirePassword(body.password);
+    if (byEmail(email)) throw new HttpError(409, 'A manager with that email already exists.');
+    const m = { id: ++state.ids.m, name, email, password, role, active: 1, created_at: now(), last_login_at: null };
+    state.managers.push(m);
+    audit(me.name, 'manager_created', null, null, `${name} <${email}>, ${role}`);
+    return publicManager(m);
+  }, 'edit');
+  route('PUT', '/api/admin/managers/:id', ({ me, params, body }) => {
+    const m = manager(Number(params.id));
+    if (!m) throw new HttpError(404, 'Manager not found.');
+    const next = { ...m };
+    const notes = [];
+    if (body.name != null) { next.name = requireName(body.name); if (next.name !== m.name) notes.push(`name: "${m.name}" -> "${next.name}"`); }
+    if (body.email != null) {
+      next.email = requireEmail(body.email);
+      const other = byEmail(next.email);
+      if (other && other.id !== m.id) throw new HttpError(409, 'A manager with that email already exists.');
+      if (next.email.toLowerCase() !== m.email.toLowerCase()) notes.push(`email: ${next.email}`);
+    }
+    if (body.role != null) { next.role = requireRole(body.role); if (next.role !== m.role) notes.push(`role: ${next.role}`); }
+    if (body.active != null) { next.active = body.active ? 1 : 0; if (next.active !== m.active) notes.push(next.active ? 'reactivated' : 'deactivated'); }
+    if (body.password) { next.password = requirePassword(body.password); notes.push('password reset'); }
+    const admins = state.managers.filter((x) => x.id !== m.id && x.role === 'admin' && x.active).length;
+    if (m.role === 'admin' && m.active && !(next.role === 'admin' && next.active) && admins === 0) {
+      throw new HttpError(400, 'There must always be at least one active admin.');
+    }
+    Object.assign(m, next);
+    if (m.id === sessionManagerId && (!m.active)) sessionManagerId = null;
+    if (notes.length) audit(me.name, 'manager_updated', null, null, `${m.name}: ${notes.join('; ')}`);
+    return publicManager(m);
+  }, 'edit');
+
+  route('GET', '/api/admin/devices', () => state.devices.map((d) => ({ ...d })), 'edit');
+  route('POST', '/api/admin/devices/pairing-code', ({ me, body }) => {
+    const name = body.name ? requireName(body.name) : 'Time clock tablet';
+    const code = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+    const expires_at = now() + 15 * 60000;
+    state.pairingCodes.push({ code, name, created_by: me.name, expires_at });
+    audit(me.name, 'pairing_code_created', null, null, name);
+    return { code, name, expires_at };
+  }, 'edit');
+  route('DELETE', '/api/admin/devices/:id', ({ me, params }) => {
+    const i = state.devices.findIndex((d) => d.id === Number(params.id));
+    if (i < 0) throw new HttpError(404, 'Tablet not found.');
+    const d = state.devices.splice(i, 1)[0];
+    if (state.thisDevice === d.id) state.thisDevice = null;
+    audit(me.name, 'device_removed', null, null, d.name);
+    return { ok: true };
+  }, 'edit');
+
+  route('GET', '/api/admin/pay-periods', ({ query }) => ({ periods: H.recentPayPeriods(now(), Math.min(48, Number(query.get('count')) || 24)) }), 'view');
 
   route('GET', '/api/admin/dashboard', () => {
     const wk = currentWeek();
@@ -228,19 +338,19 @@
         id: e.id, name: e.name, active: !!e.active, clocked_in_at: e.clocked_in_at, week: summarize(hoursFor(e.id, wk.from, wk.to)),
       })),
     };
-  }, true);
+  }, 'view');
 
-  route('GET', '/api/admin/employees', () => listEmployees(), true);
-  route('POST', '/api/admin/employees', ({ body }) => {
+  route('GET', '/api/admin/employees', () => listEmployees(), 'view');
+  route('POST', '/api/admin/employees', ({ me, body }) => {
     const name = requireName(body.name);
     requirePin(body.pin);
     if (pinInUse(body.pin)) throw new HttpError(409, 'That PIN is already used by another employee.');
     const e = { id: ++state.ids.e, name, pin: body.pin, active: 1, created_at: now() };
     state.employees.push(e);
-    audit('admin', 'employee_created', e.id, null, name);
+    audit(me.name, 'employee_created', e.id, null, name);
     return publicEmp(e);
-  }, true);
-  route('PUT', '/api/admin/employees/:id', ({ params, body }) => {
+  }, 'edit');
+  route('PUT', '/api/admin/employees/:id', ({ me, params, body }) => {
     const e = emp(Number(params.id));
     if (!e) throw new HttpError(404, 'Employee not found.');
     const notes = [];
@@ -256,25 +366,25 @@
     if (body.active != null && !!body.active !== !!e.active) {
       e.active = body.active ? 1 : 0; notes.push(body.active ? 'reactivated' : 'deactivated');
     }
-    if (notes.length) audit('admin', 'employee_updated', e.id, null, notes.join('; '));
+    if (notes.length) audit(me.name, 'employee_updated', e.id, null, notes.join('; '));
     return publicEmp(e);
-  }, true);
-  route('POST', '/api/admin/employees/:id/clock-out', ({ params }) => {
+  }, 'edit');
+  route('POST', '/api/admin/employees/:id/clock-out', ({ me, params }) => {
     const id = Number(params.id);
     const o = openPunch(id);
     if (!o) throw new HttpError(409, 'Employee is not clocked in.');
     const t = now();
     o.clock_out = t; o.updated_at = t; o.edited = 1;
-    audit('admin', 'admin_clock_out', id, o.id, fmt(t));
+    audit(me.name, 'admin_clock_out', id, o.id, fmt(t));
     return { ok: true };
-  }, true);
+  }, 'edit');
 
   route('GET', '/api/admin/punches', ({ query }) => {
     const { from, to } = parseRange(query);
     const e = query.get('employee_id');
     return punchesInRange(e ? Number(e) : null, from, to);
-  }, true);
-  route('POST', '/api/admin/punches', ({ body }) => {
+  }, 'view');
+  route('POST', '/api/admin/punches', ({ me, body }) => {
     const employeeId = Number(body.employee_id);
     if (!emp(employeeId)) throw new HttpError(404, 'Employee not found.');
     const { cin, cout, note } = parsePunchBody(body);
@@ -283,30 +393,30 @@
     const t = now();
     const p = { id: ++state.ids.p, employee_id: employeeId, clock_in: cin, clock_out: cout, note, edited: 1, created_at: t, updated_at: t };
     state.punches.push(p);
-    audit('admin', 'punch_added', employeeId, p.id, `${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
+    audit(me.name, 'punch_added', employeeId, p.id, `${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
     return p;
-  }, true);
-  route('PUT', '/api/admin/punches/:id', ({ params, body }) => {
+  }, 'edit');
+  route('PUT', '/api/admin/punches/:id', ({ me, params, body }) => {
     const p = state.punches.find((x) => x.id === Number(params.id));
     if (!p) throw new HttpError(404, 'Punch not found.');
     const { cin, cout, note } = parsePunchBody(body);
     const ov = findOverlap(p.employee_id, cin, cout, p.id);
     if (ov) throw new HttpError(409, `Overlaps an existing punch (${fmt(ov.clock_in)} - ${fmt(ov.clock_out)}).`);
-    audit('admin', 'punch_edited', p.employee_id, p.id, `was ${fmt(p.clock_in)} - ${fmt(p.clock_out)}; now ${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
+    audit(me.name, 'punch_edited', p.employee_id, p.id, `was ${fmt(p.clock_in)} - ${fmt(p.clock_out)}; now ${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
     Object.assign(p, { clock_in: cin, clock_out: cout, note, edited: 1, updated_at: now() });
     return p;
-  }, true);
-  route('DELETE', '/api/admin/punches/:id', ({ params, query }) => {
+  }, 'edit');
+  route('DELETE', '/api/admin/punches/:id', ({ me, params, query }) => {
     const i = state.punches.findIndex((x) => x.id === Number(params.id));
     if (i < 0) throw new HttpError(404, 'Punch not found.');
     const p = state.punches[i];
     const reason = (query.get('reason') || '').slice(0, 500);
     state.punches.splice(i, 1);
-    audit('admin', 'punch_deleted', p.employee_id, p.id, `${fmt(p.clock_in)} - ${fmt(p.clock_out)}${reason ? ` | ${reason}` : ''}`);
+    audit(me.name, 'punch_deleted', p.employee_id, p.id, `${fmt(p.clock_in)} - ${fmt(p.clock_out)}${reason ? ` | ${reason}` : ''}`);
     return { ok: true };
-  }, true);
+  }, 'edit');
 
-  route('GET', '/api/admin/report', ({ query }) => { const { from, to } = parseRange(query); return buildReport(from, to); }, true);
+  route('GET', '/api/admin/report', ({ query }) => { const { from, to } = parseRange(query); return buildReport(from, to); }, 'view');
   route('GET', '/api/admin/report.csv', ({ query }) => {
     const { from, to } = parseRange(query);
     const rep = buildReport(from, to);
@@ -320,14 +430,11 @@
       for (const r of rep.rows) lines.push([r.name, rep.from, rep.to, r.regular.toFixed(2), r.overtime.toFixed(2), r.total.toFixed(2)]);
     }
     return { _text: lines.map((row) => row.map(csvCell).join(',')).join('\n') };
-  }, true);
+  }, 'view');
 
-  const publicSettings = () => {
-    const { admin_pin, ...s } = state.settings;
-    return { ...s, admin_pin_set: true };
-  };
-  route('GET', '/api/admin/settings', publicSettings, true);
-  route('PUT', '/api/admin/settings', ({ body }) => {
+  const publicSettings = () => ({ ...state.settings, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  route('GET', '/api/admin/settings', publicSettings, 'view');
+  route('PUT', '/api/admin/settings', ({ me, body }) => {
     const s = state.settings;
     const notes = [];
     if (body.company_name != null) {
@@ -347,20 +454,16 @@
     if (body.pin_length != null && Number(body.pin_length) !== s.pin_length) {
       throw new HttpError(400, 'PIN length can only be changed before any employees are added.');
     }
-    if (body.new_admin_pin) {
-      if (!/^\d{4,8}$/.test(body.new_admin_pin)) throw new HttpError(400, 'Admin PIN must be 4-8 digits.');
-      s.admin_pin = body.new_admin_pin; notes.push('admin PIN changed');
-    }
-    if (notes.length) audit('admin', 'settings_changed', null, null, notes.join('; '));
+    if (notes.length) audit(me.name, 'settings_changed', null, null, notes.join('; '));
     return publicSettings();
-  }, true);
+  }, 'edit');
 
   route('GET', '/api/admin/audit', ({ query }) => {
     const limit = Math.min(500, Math.max(1, Number(query.get('limit')) || 200));
     const offset = Math.max(0, Number(query.get('offset')) || 0);
     return [...state.audit].sort((a, b) => (b.at - a.at) || (b.id - a.id)).slice(offset, offset + limit)
       .map((a) => ({ ...a, employee_name: a.employee_id ? (emp(a.employee_id) || {}).name : null }));
-  }, true);
+  }, 'view');
 
   // ---------- fetch shim ----------
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
@@ -376,9 +479,20 @@
         if (m && r.method === method) { match = { r, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; break; }
       }
       if (!match) throw new HttpError(404, 'Not found.');
-      if (match.r.admin && !adminSession) throw new HttpError(401, 'Admin login required.');
+      const auth = match.r.auth;
+      if (auth === 'device') {
+        const d = device();
+        if (!d) throw new HttpError(401, 'This tablet is not set up as a time clock.', { code: 'device_not_paired' });
+        d.last_seen_at = now();
+      }
+      let me = null;
+      if (auth === 'view' || auth === 'edit') {
+        me = manager(sessionManagerId);
+        if (!me || !me.active) throw new HttpError(401, 'Please log in.', { code: 'login_required' });
+        if (auth === 'edit' && me.role !== 'admin') throw new HttpError(403, 'Your account can view hours but not change them. Ask an admin.', { code: 'read_only' });
+      }
       const body = init.body ? JSON.parse(init.body) : {};
-      const out = match.r.handler({ body, params: match.params, query: url.searchParams });
+      const out = match.r.handler({ body, params: match.params, query: url.searchParams, me });
       if (method !== 'GET') save();
       if (out && out._text != null) return new Response(out._text, { status: 200, headers: { 'Content-Type': 'text/csv' } });
       return json(200, out);

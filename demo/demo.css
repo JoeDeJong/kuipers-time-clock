@@ -23,3 +23,5 @@ button.admin-link { background: transparent; }
 @media (max-width: 520px) { .pill-long { display: none; } .demo-pill { padding: 8px 12px; } }
 @media (max-width: 440px) { #company { display: none; } }
 @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+
+.demo-card .demo-logins { font-size: 0.86rem; line-height: 1.6; margin: 10px 0 0; }
