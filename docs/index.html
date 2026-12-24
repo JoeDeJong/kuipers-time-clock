@@ -919,8 +919,8 @@ button.admin-link { background: transparent; }
         <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" autocomplete="username" required></div>
         <div class="field"><label for="loginPassword">Password</label><input type="password" id="loginPassword" autocomplete="current-password" required></div>
         <div class="field hidden setup-only"><label for="loginConfirm">Confirm password</label><input type="password" id="loginConfirm" autocomplete="new-password"></div>
-        <div class="field hidden setup-only"><label for="loginCode">Setup code</label><input id="loginCode" inputmode="numeric" autocomplete="off" maxlength="8">
-          <p class="hint">An 8-digit code printed in the server log when the app starts. It proves you set up this server.</p></div>
+        <div class="field hidden setup-only"><label for="loginCode">Setup code</label><input id="loginCode" inputmode="numeric" autocomplete="off" maxlength="20">
+          <p class="hint">The code you chose when deploying, or the one printed in the server log when the app starts. It proves you set up this server.</p></div>
         <div class="err" id="loginErr"></div>
         <button class="btn primary" id="loginBtn">Log in</button>
         <a href="#" data-go="kiosk" class="btn ghost" id="loginBack">Back to the time clock</a>

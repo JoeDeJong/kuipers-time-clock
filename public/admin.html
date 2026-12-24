@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f1a2e">
   <title>Time Clock Admin</title>
+  <!-- Lets managers add the admin to their home screen and open it like an app. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Time Admin">
+  <link rel="manifest" href="/admin.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/css/style.css">
@@ -38,8 +45,8 @@
         <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" autocomplete="username" required></div>
         <div class="field"><label for="loginPassword">Password</label><input type="password" id="loginPassword" autocomplete="current-password" required></div>
         <div class="field hidden setup-only"><label for="loginConfirm">Confirm password</label><input type="password" id="loginConfirm" autocomplete="new-password"></div>
-        <div class="field hidden setup-only"><label for="loginCode">Setup code</label><input id="loginCode" inputmode="numeric" autocomplete="off" maxlength="8">
-          <p class="hint">An 8-digit code printed in the server log when the app starts. It proves you set up this server.</p></div>
+        <div class="field hidden setup-only"><label for="loginCode">Setup code</label><input id="loginCode" inputmode="numeric" autocomplete="off" maxlength="20">
+          <p class="hint">The code you chose when deploying, or the one printed in the server log when the app starts. It proves you set up this server.</p></div>
         <div class="err" id="loginErr"></div>
         <button class="btn primary" id="loginBtn">Log in</button>
         <a href="/" class="btn ghost" id="loginBack">Back to the time clock</a>

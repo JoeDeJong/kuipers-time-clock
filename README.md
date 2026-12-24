@@ -67,6 +67,7 @@ Environment variables:
 | `HOST`                   | `0.0.0.0`           | Address to bind to |
 | `DB_PATH`                | `data/timeclock.db` | Where the database file lives |
 | `TRUST_PROXY`            | off                 | Set to `1` when running behind a hosting proxy that handles HTTPS (Fly.io, Render, Caddy, nginx). Turns on secure cookies and uses the real client address for lockouts. |
+| `SETUP_CODE`             | random              | Choose the first-time setup code yourself (8 to 20 digits) instead of reading it from the log. |
 | `REQUIRE_TABLET_PAIRING` | on                  | Set to `0` to let any browser use the PIN pad. Only do this on a private shop network. |
 
 ## First-time setup
@@ -82,17 +83,26 @@ Environment variables:
 
 ## Setting up the tablet
 
-1. On a computer or phone, log in to `/admin`, open **Access**, and click **Set up a tablet**. You get a 6-digit code that works once and expires in 15 minutes.
-2. On the tablet, open the time clock address (for example `https://your-app.fly.dev/`). It shows **Set up this tablet**. Type in the code.
-3. Add it to the home screen so it opens full screen with no address bar:
-   - **iPad (Safari):** Share → *Add to Home Screen*
+1. On the tablet, open the time clock address (for example `https://your-app.fly.dev/`) and **add it to the home screen first**, so it opens full screen like an app:
+   - **iPad (Safari):** Share button → *Add to Home Screen* → *Add*
    - **Android (Chrome):** ⋮ menu → *Add to Home screen* / *Install app*
+2. Open the time clock from the new **home screen icon**. It shows **Set up this tablet**.
+3. On a computer or phone, log in to `/admin`, open **Access**, and click **Set up a tablet**. You get a 6-digit code that works once and expires in 15 minutes. Type it into the tablet.
 4. Lock the tablet to the app:
    - **iPad:** Settings → Accessibility → **Guided Access**
    - **Android:** Settings → Security → **App pinning** (or use a kiosk browser such as Fully Kiosk)
 5. Keep it plugged in and set the screen to never sleep. The page also asks the browser to keep the screen awake where that's supported.
 
-The tablet stays paired as long as its browser keeps its data. If you clear the browser data, or the tablet is lost or replaced, remove it under **Access** and set up the new one with a fresh code.
+Why the home screen comes first: on an iPad, an app added to the home screen keeps its own storage, separate from Safari. A tablet paired in Safari is not paired in the home screen app.
+
+The tablet stays paired as long as it keeps its data. If you clear it, or the tablet is lost or replaced, remove it under **Access** and set up the new one with a fresh code.
+
+## Admin on your phone
+
+Managers can put the admin on their home screen too, so it opens like an app with no browser bars:
+
+- **iPhone (Safari):** open `https://your-app.fly.dev/admin`, tap the Share button → *Add to Home Screen* → *Add*. Then open it from the **Time Admin** icon and log in. (The icon has its own login, separate from Safari. It stays logged in for 30 days at a time while you use it.)
+- **Android (Chrome):** open the admin address, ⋮ menu → *Add to Home screen* / *Install app*.
 
 ## Daily use
 
@@ -123,6 +133,18 @@ Check your state's rules (some have daily overtime or double time). This app han
 ## Putting it online
 
 The cheapest dependable setup is one small cloud server. It costs about **$3 to $6 a month**, the shop needs no PC, and managers can check hours from anywhere. These steps use [Fly.io](https://fly.io); the included `Dockerfile` also works on Render, Railway, DigitalOcean or any VPS.
+
+### From a phone (Fly.io's Launch from GitHub)
+
+1. Sign up at https://fly.io. The Free plan is enough to start; you can switch to pay-as-you-go later.
+2. In the dashboard choose **Deploy from GitHub** → **Connect GitHub**, and pick this repository and the `main` branch.
+3. Keep the machine at `shared-cpu-1x · 256MB`. Under **Environment variables** add `TZ` (your time zone, e.g. `America/Chicago`) and `TRUST_PROXY` = `1`. No database is needed. Tap **Deploy**.
+4. When it finishes, merge the `fly.toml` changes Fly.io offers. Check that the app has a volume named `timeclock_data` (that's where the data is stored).
+5. Open the app's **Logs** and find `First-time setup code`. Then open `https://<app>.fly.dev/admin` and create your account with it.
+
+After that, Fly.io redeploys when `main` changes (if it doesn't, use **Deploy** in the dashboard).
+
+### From a computer
 
 1. Install the Fly command-line tool and sign up: https://fly.io/docs/flyctl/install/
 2. In `fly.toml`, change `app` to a unique name, and `TZ` to your time zone if you're not in Central time.
