@@ -1,0 +1,54 @@
+# Deploys the time clock to Fly.io whenever a change lands on main,
+# after the tests pass. Can also be run by hand: Actions tab -> Deploy -> Run workflow.
+#
+# One-time setup: create a deploy token in the Fly.io dashboard and save it in
+# GitHub under Settings -> Secrets and variables -> Actions as FLY_API_TOKEN.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'demo/**'
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for the Fly.io token
+        id: token
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::warning::FLY_API_TOKEN is not set, so nothing was deployed. Add it under Settings -> Secrets and variables -> Actions."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.token.outputs.ok == 'true'
+
+      - name: Deploy to Fly.io
+        if: steps.token.outputs.ok == 'true'
+        run: flyctl deploy --remote-only --ha=false

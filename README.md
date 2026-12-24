@@ -142,7 +142,7 @@ The cheapest dependable setup is one small cloud server. It costs about **$3 to 
 4. When it finishes, merge the `fly.toml` changes Fly.io offers. Check that the app has a volume named `timeclock_data` (that's where the data is stored).
 5. Open the app's **Logs** and find `First-time setup code`. Then open `https://<app>.fly.dev/admin` and create your account with it.
 
-After that, Fly.io redeploys when `main` changes (if it doesn't, use **Deploy** in the dashboard).
+Automatic deploys: the **Deploy** GitHub workflow (`.github/workflows/deploy.yml`) runs the tests and deploys every change merged to `main`. To turn it on, create a deploy token in the Fly.io dashboard (the app's **Tokens** page, or Account → Access Tokens) and save it in GitHub under **Settings → Secrets and variables → Actions** as a secret named `FLY_API_TOKEN`. Until then the workflow skips the deploy, and you can use **Deploy** in the Fly.io dashboard.
 
 ### From a computer
 
