@@ -47,6 +47,7 @@ function build() {
   // ----- admin page -----
   let adminHtml = bodyOf(rd('public/admin.html'));
   adminHtml = sub(adminHtml, '<a class="nav-link" href="/" id="toKiosk"', '<a class="nav-link" href="#" data-go="kiosk" id="toKiosk"', 'time clock link');
+  adminHtml = sub(adminHtml, '<a href="/" class="more-link"', '<a href="#" data-go="kiosk" class="more-link"', 'more menu time clock link');
   adminHtml = sub(adminHtml, '<a href="/" class="btn ghost" id="loginBack">', '<a href="#" data-go="kiosk" class="btn ghost" id="loginBack">', 'back link');
   adminHtml = subRe(adminHtml, /\s*<button type="button" class="btn" id="tsPrint">[\s\S]*?<\/button>/, '', 'print button');
   const i = adminHtml.indexOf('<div class="panel edit-only" id="backupPanel">');
