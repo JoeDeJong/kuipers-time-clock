@@ -744,6 +744,144 @@ dialog .actions .spacer { flex: 1; }
   .person .name { white-space: nowrap; }
 }
 
+/* ---------- Admin on phones: bottom tab bar, card rows, bottom-sheet dialogs ---------- */
+.mobile-nav, .more-sheet { display: none; }
+
+@media (max-width: 700px) {
+  /* Top bar shows only the company; navigation moves to the bottom of the screen. */
+  .sidebar { padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; }
+  .sidebar .nav, .sidebar .sidebar-foot { display: none; }
+  .admin-main { padding: 16px 14px calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 32px); }
+
+  .mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 20;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -6px 20px rgba(10, 16, 28, 0.06);
+  }
+  .mobile-nav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 54px;
+    border: 0; border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit; font-size: 0.68rem; font-weight: 600;
+  }
+  .mobile-nav .i { width: 23px; height: 23px; }
+  .mobile-nav button.active { color: var(--accent); }
+
+  .more-sheet { display: block; position: fixed; inset: 0; z-index: 30; }
+  .more-backdrop { position: absolute; inset: 0; background: rgba(10, 16, 28, 0.45); }
+  .more-panel {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: var(--panel);
+    border-radius: 18px 18px 0 0;
+    padding: 6px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+    box-shadow: var(--shadow-lg);
+    animation: sheet-up 0.18s ease-out;
+  }
+  .more-panel::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--border-strong, var(--border)); margin: 4px auto 2px; }
+  .more-me { display: flex; align-items: center; gap: 12px; padding: 12px 6px 14px; border-bottom: 1px solid var(--border); }
+  .more-me > div { min-width: 0; }
+  .more-me b { display: block; }
+  .more-me small { display: block; color: var(--muted); font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more-panel > button, .more-panel > a {
+    display: flex; align-items: center; gap: 14px;
+    width: 100%; min-height: 54px; padding: 0 6px;
+    border: 0; border-bottom: 1px solid var(--border);
+    background: transparent; color: var(--text);
+    font: inherit; font-size: 1rem; font-weight: 500; text-decoration: none; text-align: left;
+  }
+  .more-panel > button.active { color: var(--accent); }
+  .more-panel .i { width: 20px; height: 20px; color: var(--muted); }
+  .more-panel > button.active .i { color: var(--accent); }
+  .more-panel .chev-r { margin-left: auto; width: 16px; height: 16px; }
+  .more-panel .more-danger { color: var(--out-text); border-bottom: 0; }
+  .more-panel .more-danger .i { color: var(--out-text); }
+
+  /* Page headings and buttons */
+  .page-head { margin-bottom: 14px; gap: 12px; }
+  .page-head h1 { font-size: 1.4rem; }
+  .page-head .sub { font-size: 0.9rem; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1; justify-content: center; }
+  #tsPrint { display: none; }
+  .panel-head > .btn, .save-bar .btn { width: 100%; justify-content: center; }
+  .save-bar { flex-direction: column; align-items: stretch; }
+
+  /* Filters: period or employee on top, dates side by side, then the button */
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+  .toolbar > .field:first-child, .toolbar > .btn { grid-column: 1 / -1; }
+  .toolbar .field input, .toolbar .field select { width: 100%; }
+  .toolbar > .btn { justify-content: center; }
+
+  /* 16px text in fields stops iPhones zooming in when you tap them. */
+  .field input, .field select, .field textarea { font-size: 16px; min-height: 44px; }
+
+  /* Tables become a list of cards: name on top, labelled values below. */
+  .table-wrap { overflow: visible; }
+  .panel > .table-wrap > table { min-width: 0; }
+  .table-wrap > table, .table-wrap > table > tbody { display: block; }
+  .table-wrap > table > thead { display: none; }
+  .table-wrap > table > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .table-wrap > table > tbody > tr:last-child { border-bottom: 0; }
+  .table-wrap > table > tbody > tr > td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; background: transparent; }
+  .table-wrap > table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 0.7rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  .table-wrap > table > tbody > tr > td.num { font-size: 1.02rem; }
+  .table-wrap > table > tbody > tr > td.wide,
+  .table-wrap > table > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  /* Name across the top, with the row's button (Edit, Clock out...) in the top-right corner. */
+  .table-wrap > table > tbody > tr > td:first-child { grid-column: 1 / -1; grid-row: 1; }
+  .table-wrap > table > tbody > tr > td.actions { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; position: relative; z-index: 1; }
+  .table-wrap > table > tbody > tr:has(> td.actions:not(:empty)) > td:first-child { grid-column: 1 / 3; }
+  .table-wrap > table > tbody > tr > td:first-child::before,
+  .table-wrap > table > tbody > tr > td.actions::before,
+  .table-wrap > table > tbody > tr > td.wide::before { display: none; }
+  .table-wrap > table > tbody > tr > td.actions .btn { min-height: 36px; padding: 0 14px; }
+  .table-wrap > table > tbody > tr > td:empty { display: none; }
+  .table-wrap > table > tbody > tr.total { background: var(--panel-2); }
+  .table-wrap > table > tbody > tr.daybreak { padding: 8px 16px; background: var(--panel-2); }
+  .table-wrap > table > tbody > tr.detail { padding: 0 16px 14px; background: transparent; }
+  .table-wrap > table > tbody > tr.detail > td { padding: 0; background: transparent; }
+  tr.detail th, tr.detail td { padding: 8px 10px; }
+  tr.detail td:first-child { white-space: nowrap; }
+  .table-wrap > table > tbody > tr.clickable.open { border-bottom: 0; }
+  .table-wrap > table > tbody > tr > td.empty { padding: 28px 0; text-align: center; }
+  .table-wrap > table > tbody > tr.clickable:hover td { background: transparent; }
+
+  /* Dialogs slide up from the bottom, with big buttons. */
+  dialog {
+    width: 100%; max-width: 100%;
+    margin: auto 0 0;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+  }
+  dialog form, dialog > .dlg { padding: 20px 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  dialog .actions .spacer { display: none; }
+  dialog .actions .btn { flex: 1 1 0; justify-content: center; min-height: 46px; }
+}
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+
 @media print {
   .theme-admin { --bg: #fff; --panel: #fff; --panel-2: #f3f5f8; --border: #d5dbe3; --text: #000; --muted: #444; color-scheme: light; }
   .sidebar, .toolbar, .page-actions, .btn, .hint, .panel-foot { display: none !important; }

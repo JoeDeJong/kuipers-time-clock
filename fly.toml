@@ -9,7 +9,7 @@ primary_region = 'iad'
 [build]
 [env]
   TRUST_PROXY = '1'
-  TZ = 'America/Chicago'
+  TZ = 'America/Los_Angeles'
 
 [[mounts]]
   source = 'timeclock_data'

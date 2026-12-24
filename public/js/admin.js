@@ -147,6 +147,9 @@
     $('meName').textContent = me.name;
     $('meAvatar').textContent = initials(me.name);
     $('meRole').textContent = canEdit() ? 'Admin' : 'Viewer (read only)';
+    $('moreName').textContent = me.name;
+    $('moreAvatar').textContent = initials(me.name);
+    $('moreRole').textContent = `${me.email} · ${canEdit() ? 'Admin' : 'Viewer (read only)'}`;
     $('pwUser').value = me.email;
     $('loginView').classList.add('hidden');
     $('adminView').classList.remove('hidden');
@@ -166,16 +169,59 @@
     audit: () => { auditOffset = 0; $('auBody').innerHTML = ''; return loadAudit(); },
   };
 
+  const MORE_TABS = ['settings', 'access', 'audit']; // on phones these live in the "More" menu
+
   function showTab(name) {
-    for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('active', b.dataset.tab === name);
+    const changed = document.querySelector(`[data-panel="${name}"]`).classList.contains('hidden');
+    for (const b of document.querySelectorAll('button[data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
+    $('moreBtn').classList.toggle('active', MORE_TABS.includes(name));
     for (const s of document.querySelectorAll('[data-panel]')) s.classList.toggle('hidden', s.dataset.panel !== name);
+    closeMore();
+    if (changed) window.scrollTo(0, 0);
     Promise.resolve(loaders[name]()).catch((e) => toast(e.message));
   }
 
-  $('tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b) showTab(b.dataset.tab);
+  for (const nav of [$('tabs'), $('mobileNav'), $('moreSheet')]) {
+    nav.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tab]');
+      if (b) showTab(b.dataset.tab);
+    });
+  }
+
+  // ---------- phone "More" menu ----------
+  function closeMore() {
+    $('moreSheet').classList.add('hidden');
+    $('moreBtn').setAttribute('aria-expanded', 'false');
+  }
+  $('moreBtn').addEventListener('click', () => {
+    const open = $('moreSheet').classList.toggle('hidden') === false;
+    $('moreBtn').setAttribute('aria-expanded', String(open));
   });
+  $('moreBackdrop').addEventListener('click', closeMore);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(); });
+  $('moreLogout').addEventListener('click', () => { closeMore(); $('logoutBtn').click(); });
+
+  // ---------- tables become cards on phones ----------
+  // Each cell gets its column name (data-label) so CSS can show "Regular 40.00"
+  // in a card instead of a table that is too wide for the screen.
+  function labelTables() {
+    for (const table of document.querySelectorAll('.table-wrap > table')) {
+      const heads = [...table.tHead.rows[0].cells];
+      for (const tr of table.tBodies[0].rows) {
+        if (tr.cells.length !== heads.length) continue; // section headers, empty and detail rows
+        [...tr.cells].forEach((td, i) => {
+          if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i].textContent.trim());
+          if (heads[i].hasAttribute('data-wide')) td.classList.add('wide');
+        });
+      }
+    }
+  }
+  let labelQueued = false;
+  new MutationObserver(() => {
+    if (labelQueued) return;
+    labelQueued = true;
+    requestAnimationFrame(() => { labelQueued = false; labelTables(); });
+  }).observe(document.querySelector('.admin-body'), { childList: true, subtree: true });
 
   // ---------- shared bits ----------
   function initials(name) {
