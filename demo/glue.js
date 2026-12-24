@@ -51,7 +51,18 @@
     $('adminApp').hidden = !admin;
     $('demoPill').hidden = admin;
     if (!admin) $('demoCard').hidden = true;
-    if (admin) { window.__kiosk.reset(); window.__adminInit(); } else { window.__kiosk.reload(); }
+    if (admin) {
+      window.__kiosk.reset();
+      window.__adminInit().then(() => {
+        // Fill in the demo owner login so visitors can just click Log in.
+        if (!$('loginView').classList.contains('hidden') && !$('loginPassword').value) {
+          $('loginEmail').value = window.__demo.logins[0].email;
+          $('loginPassword').value = window.__demo.logins[0].password;
+        }
+      });
+    } else {
+      window.__kiosk.reload();
+    }
     window.scrollTo(0, 0);
   }
   document.addEventListener('click', (e) => {
@@ -68,8 +79,6 @@
     tr.children[1].firstChild.textContent = pin;
     tbody.appendChild(tr);
   }
-  $('demoAdminPin').textContent = window.__demo.adminPin;
-  $('loginHint').textContent = `Enter the admin PIN. In this demo it is ${window.__demo.adminPin}.`;
   $('demoPill').addEventListener('click', () => { $('demoCard').hidden = !$('demoCard').hidden; });
   $('demoClose').addEventListener('click', () => { $('demoCard').hidden = true; });
   async function reset() {

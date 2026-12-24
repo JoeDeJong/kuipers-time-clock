@@ -369,6 +369,28 @@ h1, h2, h3 { text-wrap: balance; }
 .confirm-icon svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .confirm-icon.in span { background: var(--in-soft); color: var(--in-text); }
 .confirm-icon.out span { background: var(--out-soft); color: var(--out-text); }
+.confirm-icon.pair span { background: var(--accent-soft); color: var(--accent); }
+.pair-lang { display: inline-flex; margin-bottom: 18px; }
+.pair-card p { margin: 0 0 22px; line-height: 1.5; }
+.pair-input {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 14px;
+  font: inherit;
+  font-size: clamp(1.8rem, 6vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.pair-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pair-card .big-btn { min-height: 72px; }
+.pair-admin { display: inline-block; text-decoration: none; }
 .confirm-time { font-size: clamp(2.2rem, 7vw, 3rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
 .countdown { color: var(--muted); margin-top: 14px; }
 
@@ -670,6 +692,31 @@ dialog .actions .spacer { flex: 1; }
   z-index: 100;
 }
 
+/* Signed-in manager */
+.me { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; min-width: 0; }
+.me .avatar { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.me b { display: block; color: #fff; font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me small { color: var(--sidebar-muted); font-size: 0.78rem; }
+.me > div { min-width: 0; }
+
+/* Viewers see everything but the controls that change data. */
+.role-viewer .edit-only { display: none !important; }
+
+
+.pw-panel { margin-top: 18px; max-width: 560px; }
+.pair-code {
+  margin: 14px 0 10px;
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 /* Admin: tablet and phone */
 @media (max-width: 1000px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -692,6 +739,7 @@ dialog .actions .spacer { flex: 1; }
   .sidebar-foot { order: 2; margin: 0; padding: 0; border: 0; flex-direction: row; }
   .sidebar-foot .nav-link { width: auto; }
   .sidebar-foot .nav-link .lbl { display: none; }
+  .me { display: none; }
   .nav { order: 3; flex: 1 0 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .nav button { width: auto; white-space: nowrap; flex: none; }
   .admin-main { padding: 20px 16px 40px; }
@@ -749,6 +797,8 @@ button.admin-link { background: transparent; }
 @media (max-width: 440px) { #company { display: none; } }
 @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
 
+.demo-card .demo-logins { font-size: 0.86rem; line-height: 1.6; margin: 10px 0 0; }
+
 </style>
 </head>
 <body class="theme-kiosk">
@@ -785,6 +835,25 @@ button.admin-link { background: transparent; }
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- One-time tablet setup: shown until a manager pairs this tablet -->
+  <div class="overlay hidden" id="pairView">
+    <div class="card pair-card">
+      <div class="lang-switch pair-lang" role="group" aria-label="Language / Idioma">
+        <button type="button" data-lang="en" lang="en">English</button>
+        <button type="button" data-lang="es" lang="es">Español</button>
+      </div>
+      <div class="confirm-icon pair"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></span></div>
+      <h1 data-i18n="pairTitle">Set up this tablet</h1>
+      <p class="muted" data-i18n="pairHelp">A manager can create a 6-digit setup code in Admin, under Settings, Time clock tablets.</p>
+      <form id="pairForm" autocomplete="off">
+        <input id="pairCode" class="pair-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" data-i18n-label="pairCode" aria-label="Setup code">
+        <button class="big-btn in" id="pairBtn" type="submit" data-i18n="pairButton">Set up</button>
+      </form>
+      <div class="pin-msg" id="pairMsg"></div>
+      <button type="button" class="cancel-btn pair-admin" data-go="admin" data-i18n="pairAdmin">Manager log in</button>
+    </div>
   </div>
 
   <!-- Employee status: choose Clock In / Clock Out -->
@@ -835,6 +904,7 @@ button.admin-link { background: transparent; }
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/></symbol>
     <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2257d6" stroke="none"/><circle cx="16" cy="16" r="9" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M16 11v5.5l3.5 2.2" fill="none" stroke="#fff" stroke-width="2.4"/></symbol>
   </svg>
 
@@ -844,15 +914,13 @@ button.admin-link { background: transparent; }
       <svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>
       <h1>Time Clock Admin</h1>
       <form id="loginForm" class="stack">
-        <p id="loginHint">Enter the admin PIN.</p>
-        <div class="field">
-          <label for="loginPin">Admin PIN</label>
-          <input type="password" id="loginPin" class="pin-input" inputmode="numeric" autocomplete="off" pattern="\d*" required>
-        </div>
-        <div class="field hidden" id="loginConfirmWrap">
-          <label for="loginConfirm">Confirm PIN</label>
-          <input type="password" id="loginConfirm" class="pin-input" inputmode="numeric" autocomplete="off" pattern="\d*">
-        </div>
+        <p id="loginHint">Log in with your manager account.</p>
+        <div class="field hidden setup-only"><label for="loginName">Your name</label><input id="loginName" autocomplete="name" maxlength="80"></div>
+        <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" autocomplete="username" required></div>
+        <div class="field"><label for="loginPassword">Password</label><input type="password" id="loginPassword" autocomplete="current-password" required></div>
+        <div class="field hidden setup-only"><label for="loginConfirm">Confirm password</label><input type="password" id="loginConfirm" autocomplete="new-password"></div>
+        <div class="field hidden setup-only"><label for="loginCode">Setup code</label><input id="loginCode" inputmode="numeric" autocomplete="off" maxlength="8">
+          <p class="hint">An 8-digit code printed in the server log when the app starts. It proves you set up this server.</p></div>
         <div class="err" id="loginErr"></div>
         <button class="btn primary" id="loginBtn">Log in</button>
         <a href="#" data-go="kiosk" class="btn ghost" id="loginBack">Back to the time clock</a>
@@ -872,9 +940,11 @@ button.admin-link { background: transparent; }
         <button data-tab="punches"><svg class="i"><use href="#i-edit"/></svg>Punches</button>
         <button data-tab="employees"><svg class="i"><use href="#i-users"/></svg>Employees</button>
         <button data-tab="settings"><svg class="i"><use href="#i-sliders"/></svg>Settings</button>
+        <button data-tab="access" class="edit-only"><svg class="i"><use href="#i-key"/></svg>Access</button>
         <button data-tab="audit"><svg class="i"><use href="#i-shield"/></svg>Audit Log</button>
       </nav>
       <div class="sidebar-foot">
+        <div class="me" id="meBox"><span class="avatar" id="meAvatar" aria-hidden="true"></span><div><b id="meName"></b><small id="meRole"></small></div></div>
         <a class="nav-link" href="#" data-go="kiosk" id="toKiosk" title="Open the time clock"><svg class="i"><use href="#i-tablet"/></svg><span class="lbl">Open time clock</span></a>
         <button class="nav-link" id="logoutBtn" title="Log out"><svg class="i"><use href="#i-logout"/></svg><span class="lbl">Log out</span></button>
       </div>
@@ -912,11 +982,6 @@ button.admin-link { background: transparent; }
             <div class="toolbar">
               <div class="field"><label for="tsPreset">Pay period</label>
                 <select id="tsPreset">
-                  <option value="this_week">This week</option>
-                  <option value="last_week">Last week</option>
-                  <option value="last_2_weeks">Last 2 weeks</option>
-                  <option value="this_month">This month</option>
-                  <option value="last_month">Last month</option>
                   <option value="custom">Custom dates</option>
                 </select>
               </div>
@@ -939,7 +1004,7 @@ button.admin-link { background: transparent; }
           <header class="page-head">
             <div><h1>Punches</h1><p class="sub">Every clock-in and clock-out. Fix mistakes or add missed shifts here.</p></div>
             <div class="page-actions">
-              <button class="btn primary" id="puAdd"><svg class="i"><use href="#i-plus"/></svg>Add punch</button>
+              <button class="btn primary edit-only" id="puAdd"><svg class="i"><use href="#i-plus"/></svg>Add punch</button>
             </div>
           </header>
           <div class="panel">
@@ -963,7 +1028,7 @@ button.admin-link { background: transparent; }
           <header class="page-head">
             <div><h1>Employees</h1><p class="sub">People who can clock in with a PIN.</p></div>
             <div class="page-actions">
-              <button class="btn primary" id="empAdd"><svg class="i"><use href="#i-plus"/></svg>Add employee</button>
+              <button class="btn primary edit-only" id="empAdd"><svg class="i"><use href="#i-plus"/></svg>Add employee</button>
             </div>
           </header>
           <div class="panel">
@@ -979,7 +1044,7 @@ button.admin-link { background: transparent; }
         <!-- Settings -->
         <section data-panel="settings" class="hidden">
           <header class="page-head">
-            <div><h1>Settings</h1><p class="sub">Overtime rules and time clock options.</p></div>
+            <div><h1>Settings</h1><p class="sub">Overtime rules, time clock options and your password.</p></div>
           </header>
           <form id="setForm">
             <div class="settings-grid">
@@ -1006,16 +1071,10 @@ button.admin-link { background: transparent; }
                     <select id="setPinLen"><option>4</option><option>5</option><option>6</option></select>
                     <p class="hint">Can only be changed before any employees are added.</p>
                   </div>
+                  <p class="hint" id="setTz"></p>
                 </div>
               </div>
-              <div class="panel">
-                <div class="panel-head"><div><h2>Admin PIN</h2><p class="sub">Leave blank to keep the current PIN.</p></div></div>
-                <div class="panel-body form-grid">
-                  <div class="field"><label for="setAdminPin">New admin PIN (4 to 8 digits)</label><input type="password" id="setAdminPin" inputmode="numeric" autocomplete="new-password"></div>
-                  <div class="field"><label for="setAdminPin2">Confirm new admin PIN</label><input type="password" id="setAdminPin2" inputmode="numeric" autocomplete="new-password"></div>
-                </div>
-              </div>
-              <div class="panel">
+              <div class="panel edit-only">
                 <div class="panel-head"><div><h2>Demo data</h2><p class="sub">The real app has a Download backup button here.</p></div></div>
                 <div class="panel-body form-grid">
                   <p class="hint">Wipe your test changes and start over with the sample employees and hours.</p>
@@ -1023,11 +1082,53 @@ button.admin-link { background: transparent; }
                 </div>
               </div>
             </div>
-            <div class="save-bar">
+            <div class="save-bar edit-only">
               <button class="btn primary" id="setSave">Save settings</button>
               <div class="err" id="setErr"></div>
             </div>
           </form>
+          <form id="pwForm" class="panel pw-panel">
+            <div class="panel-head"><div><h2>Your password</h2><p class="sub">Changing it signs you out on your other devices.</p></div></div>
+            <div class="panel-body form-grid">
+              <input type="email" id="pwUser" autocomplete="username" hidden>
+              <div class="field"><label for="pwCurrent">Current password</label><input type="password" id="pwCurrent" autocomplete="current-password" required></div>
+              <div class="field"><label for="pwNew">New password (at least 10 characters)</label><input type="password" id="pwNew" autocomplete="new-password" minlength="10" required></div>
+              <div class="field"><label for="pwNew2">Confirm new password</label><input type="password" id="pwNew2" autocomplete="new-password" required></div>
+              <div><button class="btn primary" id="pwSave">Change password</button></div>
+              <div class="err" id="pwErr"></div>
+            </div>
+          </form>
+        </section>
+
+        <!-- Access -->
+        <section data-panel="access" class="hidden">
+          <header class="page-head">
+            <div><h1>Access</h1><p class="sub">Who can see hours from their own phone or computer, and which tablets can clock employees in.</p></div>
+          </header>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Managers</h2><p class="sub">Admins can change anything. Viewers can see hours, timesheets and exports, but cannot change them.</p></div>
+              <button class="btn primary" id="mgrAdd"><svg class="i"><use href="#i-plus"/></svg>Add manager</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Name</th><th>Access</th><th>Last log in</th><th></th></tr></thead>
+                <tbody id="mgrBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Time clock tablets</h2><p class="sub">Only these tablets can clock employees in and out. Remove one if it is lost or replaced.</p></div>
+              <button class="btn" id="devAdd"><svg class="i"><use href="#i-tablet"/></svg>Set up a tablet</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Tablet</th><th>Set up</th><th>Last used</th><th></th></tr></thead>
+                <tbody id="devBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- Audit -->
@@ -1091,15 +1192,66 @@ button.admin-link { background: transparent; }
     </form>
   </dialog>
 
+  <!-- Manager dialog -->
+  <dialog id="mgrDlg">
+    <form method="dialog" id="mgrForm">
+      <h3 id="mgrDlgTitle">Add manager</h3>
+      <div class="field"><label for="mdName">Name</label><input id="mdName" maxlength="80" required></div>
+      <div class="field"><label for="mdEmail">Email (used to log in)</label><input type="email" id="mdEmail" maxlength="200" required autocomplete="off"></div>
+      <div class="field"><label for="mdRole">Access</label>
+        <select id="mdRole">
+          <option value="viewer">Viewer: can see hours and timesheets</option>
+          <option value="admin">Admin: can also edit hours, employees and settings</option>
+        </select>
+      </div>
+      <div class="field"><label for="mdPassword" id="mdPasswordLabel">Password</label>
+        <input id="mdPassword" autocomplete="new-password" minlength="10">
+        <p class="hint" id="mdPasswordHint"></p>
+      </div>
+      <div class="field" id="mdActiveWrap">
+        <label class="check"><input type="checkbox" id="mdActive"> Active (can log in)</label>
+      </div>
+      <div class="err" id="mdErr"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="mdRandom">Generate password</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="mdCancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Tablet setup dialog -->
+  <dialog id="devDlg">
+    <form method="dialog" id="devForm">
+      <h3>Set up a time clock tablet</h3>
+      <div id="devStep1">
+        <div class="field"><label for="dvName">Tablet name</label><input id="dvName" maxlength="80" placeholder="For example: Shop floor tablet"></div>
+        <p class="hint">You will get a 6-digit code. Open the time clock on the tablet and type the code in. The code works once and expires in 15 minutes.</p>
+      </div>
+      <div id="devStep2" class="hidden">
+        <p class="hint">On the tablet, open the time clock web address and enter this code:</p>
+        <div class="pair-code" id="dvCode"></div>
+        <p class="hint" id="dvExpires"></p>
+      </div>
+      <div class="err" id="dvErr"></div>
+      <div class="actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="dvCancel">Close</button>
+        <button type="submit" class="btn primary" id="dvCreate">Get code</button>
+      </div>
+    </form>
+  </dialog>
+
   
 
 </div>
 <!-- Demo-only markup: info card, confirmation dialog, CSV viewer -->
 <div class="demo-card" id="demoCard" role="dialog" aria-label="Demo information" hidden>
   <h2>Test drive</h2>
-  <p>This is a working demo of the time clock. Changes are saved in this browser only. Try a PIN below, then open Admin to see and fix the hours.</p>
-  <table><tbody id="demoPins"></tbody>
-    <tbody><tr><td class="muted">Admin PIN</td><td class="num"><b id="demoAdminPin"></b></td></tr></tbody></table>
+  <p>This is a working demo of the time clock. Changes are saved in this browser only. Clock in with a PIN below, then open Admin to see the hours.</p>
+  <table><tbody id="demoPins"></tbody></table>
+  <p class="demo-logins">Admin log in: <b>owner@example.com</b> / <b>demo-owner</b><br>Read-only manager: <b>viewer@example.com</b> / <b>demo-viewer</b></p>
   <div class="row">
     <button type="button" class="btn" id="demoReset">Reset data</button>
     <button type="button" class="btn primary" id="demoClose">Got it</button>
@@ -1197,6 +1349,31 @@ function addDays(ms, days) {
   return d.getTime();
 }
 
+// ---------- Pay periods ----------
+// Semi-monthly: the 1st through the 15th, then the 16th through the last day
+// of the month. Returned as local-midnight timestamps; `to` is the LAST day
+// of the period (inclusive), matching the 'YYYY-MM-DD' ranges the API uses.
+function payPeriodFor(ms) {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  if (d.getDate() <= 15) {
+    return { from: new Date(y, m, 1).getTime(), to: new Date(y, m, 15).getTime() };
+  }
+  return { from: new Date(y, m, 16).getTime(), to: new Date(y, m + 1, 0).getTime() };
+}
+
+// The pay period containing `now` followed by the `count - 1` before it.
+function recentPayPeriods(now, count) {
+  const out = [];
+  let p = payPeriodFor(now);
+  for (let i = 0; i < count; i++) {
+    out.push({ from: dateKey(p.from), to: dateKey(p.to), current: i === 0 });
+    p = payPeriodFor(addDays(p.from, -1));
+  }
+  return out;
+}
+
 /**
  * Calculate regular and overtime hours for ONE employee.
  *
@@ -1283,6 +1460,8 @@ module.exports = {
   addDays,
   calculateHours,
   msToHours,
+  payPeriodFor,
+  recentPayPeriods,
 };
 
 return module.exports; })();
@@ -1292,13 +1471,16 @@ return module.exports; })();
 // screens can run inside a single page. Data is kept in this browser only.
 (function () {
   const H = window.__hours;
-  const KEY = 'kuipers-timeclock-demo-v1';
-  const DEMO_ADMIN_PIN = '9999';
+  const KEY = 'kuipers-timeclock-demo-v2';
   const DEMO_PINS = [['Maria Lopez', '1111'], ['Dave Kuipers', '2222'], ['Sam Chen', '3333']];
-  window.__demo = { adminPin: DEMO_ADMIN_PIN, pins: DEMO_PINS };
+  const DEMO_LOGINS = [
+    { name: 'Dave Kuipers', email: 'owner@example.com', password: 'demo-owner', role: 'admin' },
+    { name: 'Pat Office', email: 'viewer@example.com', password: 'demo-viewer', role: 'viewer' },
+  ];
+  window.__demo = { pins: DEMO_PINS, logins: DEMO_LOGINS };
 
   let state = null;
-  let adminSession = false;
+  let sessionManagerId = null; // who is logged in to admin in this page
   const failures = { count: 0, until: 0 };
 
   function save() {
@@ -1307,7 +1489,7 @@ return module.exports; })();
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && s.v === 1) return s;
+      if (s && s.v === 2) return s;
     } catch { /* ignore */ }
     return null;
   }
@@ -1316,14 +1498,23 @@ return module.exports; })();
   function seed() {
     const now = Date.now();
     state = {
-      v: 1,
-      settings: { company_name: 'Kuipers', weekly_ot_hours: 40, daily_ot_hours: 0, week_start_day: 0, pin_length: 4, admin_pin: DEMO_ADMIN_PIN },
+      v: 2,
+      settings: { company_name: 'Kuipers', weekly_ot_hours: 40, daily_ot_hours: 0, week_start_day: 0, pin_length: 4 },
       employees: [],
       punches: [],
       audit: [],
-      ids: { e: 0, p: 0, a: 0 },
+      managers: [],
+      devices: [],
+      pairingCodes: [],
+      thisDevice: null, // the tablet this browser is paired as
+      ids: { e: 0, p: 0, a: 0, m: 0, d: 0 },
     };
-    const weekAgo = H.addDays(H.startOfDay(now), -21);
+    const weekAgo = H.addDays(H.startOfDay(now), -45);
+    for (const m of DEMO_LOGINS) {
+      state.managers.push({ id: ++state.ids.m, ...m, active: 1, created_at: weekAgo, last_login_at: m.role === 'admin' ? H.addDays(now, -1) : null });
+    }
+    state.devices.push({ id: ++state.ids.d, name: 'Shop floor tablet', created_at: weekAgo, last_seen_at: now });
+    state.thisDevice = state.ids.d;
     for (const [name, pin] of DEMO_PINS) {
       state.employees.push({ id: ++state.ids.e, name, pin, active: 1, created_at: weekAgo });
     }
@@ -1332,7 +1523,7 @@ return module.exports; })();
       const id = ++state.ids.p;
       state.punches.push({ id, employee_id: empId, clock_in: cin, clock_out: cout, note: note || '', edited: edited ? 1 : 0, created_at: cin, updated_at: cout || cin });
       if (edited) {
-        audit('admin', 'punch_edited', empId, id, `was ${fmt(cin)} - (open); now ${fmt(cin)} - ${fmt(cout)} | ${note}`, cout + 3600000 * 15);
+        audit('Dave Kuipers', 'punch_edited', empId, id, `was ${fmt(cin)} - (open); now ${fmt(cin)} - ${fmt(cout)} | ${note}`, cout + 3600000 * 15);
       } else {
         audit('kiosk', 'clock_in', empId, id, fmt(cin), cin);
         if (cout) audit('kiosk', 'clock_out', empId, id, fmt(cout), cout);
@@ -1340,7 +1531,9 @@ return module.exports; })();
     };
     const thisWeek = H.startOfWeek(now, 0);
     const today = H.startOfDay(now);
-    for (let day = H.addDays(thisWeek, -7); day < today; day = H.addDays(day, 1)) {
+    // Hours for this pay period and the one before it.
+    const lastPeriod = H.payPeriodFor(H.addDays(H.payPeriodFor(now).from, -1));
+    for (let day = H.startOfWeek(lastPeriod.from, 0); day < today; day = H.addDays(day, 1)) {
       const dow = new Date(day).getDay();
       if (dow === 0 || dow === 6) continue;
       add(1, at(day, 6), at(day, 17)); // Maria: 11 h days -> overtime
@@ -1359,7 +1552,7 @@ return module.exports; })();
 
   state = load();
   if (!state) seed();
-  window.__demo.reset = () => { localStorage.removeItem(KEY); seed(); adminSession = false; };
+  window.__demo.reset = () => { localStorage.removeItem(KEY); seed(); sessionManagerId = null; };
 
   // ---------- helpers ----------
   class HttpError extends Error { constructor(status, msg, extra = {}) { super(msg); this.status = status; this.extra = extra; } }
@@ -1458,13 +1651,46 @@ return module.exports; })();
 
   // ---------- routes ----------
   const routes = [];
-  const route = (method, pattern, handler, admin) => {
+  // auth: undefined = public, 'device' = paired tablet, 'view' = any manager, 'edit' = admins
+  const route = (method, pattern, handler, auth) => {
     const keys = [];
     const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-    routes.push({ method, re, keys, handler, admin: !!admin });
+    routes.push({ method, re, keys, handler, auth });
   };
+  const device = () => state.devices.find((d) => d.id === state.thisDevice) || null;
+  const manager = (id) => state.managers.find((m) => m.id === id) || null;
+  const publicManager = (m) => ({ id: m.id, name: m.name, email: m.email, role: m.role, active: !!m.active, created_at: m.created_at, last_login_at: m.last_login_at });
+  const byEmail = (email) => state.managers.find((m) => m.email.toLowerCase() === String(email || '').trim().toLowerCase()) || null;
+  function requireEmail(email) {
+    const e = typeof email === 'string' ? email.trim() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new HttpError(400, 'Enter a valid email address.');
+    return e;
+  }
+  function requirePassword(pw) {
+    if (typeof pw !== 'string' || pw.length < 10) throw new HttpError(400, 'Password must be at least 10 characters.');
+    return pw;
+  }
+  function requireRole(role) {
+    if (role !== 'admin' && role !== 'viewer') throw new HttpError(400, 'Role must be "admin" or "viewer".');
+    return role;
+  }
 
-  route('GET', '/api/info', () => ({ company_name: state.settings.company_name, pin_length: state.settings.pin_length, admin_pin_set: true, server_time: now() }));
+  route('GET', '/api/info', () => {
+    const d = device();
+    return { company_name: state.settings.company_name, pin_length: state.settings.pin_length, server_time: now(), setup_needed: false, device: { paired: !!d, name: d ? d.name : null } };
+  });
+
+  route('POST', '/api/kiosk/pair', ({ body }) => {
+    const code = String(body.code || '').trim();
+    const i = state.pairingCodes.findIndex((c) => c.code === code);
+    const pc = i >= 0 ? state.pairingCodes.splice(i, 1)[0] : null;
+    if (!pc || pc.expires_at < now()) throw new HttpError(401, 'That setup code is not valid or has expired.', { code: 'bad_pairing_code' });
+    const d = { id: ++state.ids.d, name: pc.name, created_at: now(), last_seen_at: now() };
+    state.devices.push(d);
+    state.thisDevice = d.id;
+    audit(pc.created_by, 'device_paired', null, null, d.name);
+    return { ok: true, name: d.name };
+  });
 
   function kioskEmployee(body) {
     checkLock();
@@ -1478,7 +1704,7 @@ return module.exports; })();
     const o = openPunch(e.id);
     const wk = currentWeek();
     return { name: e.name, clocked_in: !!o, clocked_in_at: o ? o.clock_in : null, week: summarize(hoursFor(e.id, wk.from, wk.to)) };
-  });
+  }, 'device');
   route('POST', '/api/kiosk/punch', ({ body }) => {
     const e = kioskEmployee(body);
     const t = now();
@@ -1498,17 +1724,80 @@ return module.exports; })();
     } else throw new HttpError(400, 'Invalid action.');
     const wk = currentWeek();
     return { name: e.name, ...result, week: summarize(hoursFor(e.id, wk.from, wk.to)) };
-  });
+  }, 'device');
 
   route('POST', '/api/admin/login', ({ body }) => {
-    checkLock();
-    if (body.pin !== state.settings.admin_pin) { fail(); throw new HttpError(401, 'Wrong admin PIN.'); }
-    failures.count = 0;
-    adminSession = true;
+    const m = byEmail(body.email);
+    if (!m || m.password !== body.password || !m.active) throw new HttpError(401, 'Email or password is incorrect.');
+    m.last_login_at = now();
+    sessionManagerId = m.id;
     return { ok: true };
   });
-  route('POST', '/api/admin/logout', () => { adminSession = false; return { ok: true }; });
-  route('GET', '/api/admin/me', () => ({ ok: true }), true);
+  route('POST', '/api/admin/logout', () => { sessionManagerId = null; return { ok: true }; });
+  route('GET', '/api/admin/me', ({ me }) => publicManager(me), 'view');
+  route('PUT', '/api/admin/me/password', ({ me, body }) => {
+    if (body.current_password !== me.password) throw new HttpError(400, 'Your current password is incorrect.');
+    me.password = requirePassword(body.new_password);
+    audit(me.name, 'manager_updated', null, null, `${me.name} changed their password`);
+    return { ok: true };
+  }, 'view');
+
+  route('GET', '/api/admin/managers', () => [...state.managers].sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name)).map(publicManager), 'edit');
+  route('POST', '/api/admin/managers', ({ me, body }) => {
+    const name = requireName(body.name);
+    const email = requireEmail(body.email);
+    const role = requireRole(body.role);
+    const password = requirePassword(body.password);
+    if (byEmail(email)) throw new HttpError(409, 'A manager with that email already exists.');
+    const m = { id: ++state.ids.m, name, email, password, role, active: 1, created_at: now(), last_login_at: null };
+    state.managers.push(m);
+    audit(me.name, 'manager_created', null, null, `${name} <${email}>, ${role}`);
+    return publicManager(m);
+  }, 'edit');
+  route('PUT', '/api/admin/managers/:id', ({ me, params, body }) => {
+    const m = manager(Number(params.id));
+    if (!m) throw new HttpError(404, 'Manager not found.');
+    const next = { ...m };
+    const notes = [];
+    if (body.name != null) { next.name = requireName(body.name); if (next.name !== m.name) notes.push(`name: "${m.name}" -> "${next.name}"`); }
+    if (body.email != null) {
+      next.email = requireEmail(body.email);
+      const other = byEmail(next.email);
+      if (other && other.id !== m.id) throw new HttpError(409, 'A manager with that email already exists.');
+      if (next.email.toLowerCase() !== m.email.toLowerCase()) notes.push(`email: ${next.email}`);
+    }
+    if (body.role != null) { next.role = requireRole(body.role); if (next.role !== m.role) notes.push(`role: ${next.role}`); }
+    if (body.active != null) { next.active = body.active ? 1 : 0; if (next.active !== m.active) notes.push(next.active ? 'reactivated' : 'deactivated'); }
+    if (body.password) { next.password = requirePassword(body.password); notes.push('password reset'); }
+    const admins = state.managers.filter((x) => x.id !== m.id && x.role === 'admin' && x.active).length;
+    if (m.role === 'admin' && m.active && !(next.role === 'admin' && next.active) && admins === 0) {
+      throw new HttpError(400, 'There must always be at least one active admin.');
+    }
+    Object.assign(m, next);
+    if (m.id === sessionManagerId && (!m.active)) sessionManagerId = null;
+    if (notes.length) audit(me.name, 'manager_updated', null, null, `${m.name}: ${notes.join('; ')}`);
+    return publicManager(m);
+  }, 'edit');
+
+  route('GET', '/api/admin/devices', () => state.devices.map((d) => ({ ...d })), 'edit');
+  route('POST', '/api/admin/devices/pairing-code', ({ me, body }) => {
+    const name = body.name ? requireName(body.name) : 'Time clock tablet';
+    const code = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+    const expires_at = now() + 15 * 60000;
+    state.pairingCodes.push({ code, name, created_by: me.name, expires_at });
+    audit(me.name, 'pairing_code_created', null, null, name);
+    return { code, name, expires_at };
+  }, 'edit');
+  route('DELETE', '/api/admin/devices/:id', ({ me, params }) => {
+    const i = state.devices.findIndex((d) => d.id === Number(params.id));
+    if (i < 0) throw new HttpError(404, 'Tablet not found.');
+    const d = state.devices.splice(i, 1)[0];
+    if (state.thisDevice === d.id) state.thisDevice = null;
+    audit(me.name, 'device_removed', null, null, d.name);
+    return { ok: true };
+  }, 'edit');
+
+  route('GET', '/api/admin/pay-periods', ({ query }) => ({ periods: H.recentPayPeriods(now(), Math.min(48, Number(query.get('count')) || 24)) }), 'view');
 
   route('GET', '/api/admin/dashboard', () => {
     const wk = currentWeek();
@@ -1518,19 +1807,19 @@ return module.exports; })();
         id: e.id, name: e.name, active: !!e.active, clocked_in_at: e.clocked_in_at, week: summarize(hoursFor(e.id, wk.from, wk.to)),
       })),
     };
-  }, true);
+  }, 'view');
 
-  route('GET', '/api/admin/employees', () => listEmployees(), true);
-  route('POST', '/api/admin/employees', ({ body }) => {
+  route('GET', '/api/admin/employees', () => listEmployees(), 'view');
+  route('POST', '/api/admin/employees', ({ me, body }) => {
     const name = requireName(body.name);
     requirePin(body.pin);
     if (pinInUse(body.pin)) throw new HttpError(409, 'That PIN is already used by another employee.');
     const e = { id: ++state.ids.e, name, pin: body.pin, active: 1, created_at: now() };
     state.employees.push(e);
-    audit('admin', 'employee_created', e.id, null, name);
+    audit(me.name, 'employee_created', e.id, null, name);
     return publicEmp(e);
-  }, true);
-  route('PUT', '/api/admin/employees/:id', ({ params, body }) => {
+  }, 'edit');
+  route('PUT', '/api/admin/employees/:id', ({ me, params, body }) => {
     const e = emp(Number(params.id));
     if (!e) throw new HttpError(404, 'Employee not found.');
     const notes = [];
@@ -1546,25 +1835,25 @@ return module.exports; })();
     if (body.active != null && !!body.active !== !!e.active) {
       e.active = body.active ? 1 : 0; notes.push(body.active ? 'reactivated' : 'deactivated');
     }
-    if (notes.length) audit('admin', 'employee_updated', e.id, null, notes.join('; '));
+    if (notes.length) audit(me.name, 'employee_updated', e.id, null, notes.join('; '));
     return publicEmp(e);
-  }, true);
-  route('POST', '/api/admin/employees/:id/clock-out', ({ params }) => {
+  }, 'edit');
+  route('POST', '/api/admin/employees/:id/clock-out', ({ me, params }) => {
     const id = Number(params.id);
     const o = openPunch(id);
     if (!o) throw new HttpError(409, 'Employee is not clocked in.');
     const t = now();
     o.clock_out = t; o.updated_at = t; o.edited = 1;
-    audit('admin', 'admin_clock_out', id, o.id, fmt(t));
+    audit(me.name, 'admin_clock_out', id, o.id, fmt(t));
     return { ok: true };
-  }, true);
+  }, 'edit');
 
   route('GET', '/api/admin/punches', ({ query }) => {
     const { from, to } = parseRange(query);
     const e = query.get('employee_id');
     return punchesInRange(e ? Number(e) : null, from, to);
-  }, true);
-  route('POST', '/api/admin/punches', ({ body }) => {
+  }, 'view');
+  route('POST', '/api/admin/punches', ({ me, body }) => {
     const employeeId = Number(body.employee_id);
     if (!emp(employeeId)) throw new HttpError(404, 'Employee not found.');
     const { cin, cout, note } = parsePunchBody(body);
@@ -1573,30 +1862,30 @@ return module.exports; })();
     const t = now();
     const p = { id: ++state.ids.p, employee_id: employeeId, clock_in: cin, clock_out: cout, note, edited: 1, created_at: t, updated_at: t };
     state.punches.push(p);
-    audit('admin', 'punch_added', employeeId, p.id, `${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
+    audit(me.name, 'punch_added', employeeId, p.id, `${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
     return p;
-  }, true);
-  route('PUT', '/api/admin/punches/:id', ({ params, body }) => {
+  }, 'edit');
+  route('PUT', '/api/admin/punches/:id', ({ me, params, body }) => {
     const p = state.punches.find((x) => x.id === Number(params.id));
     if (!p) throw new HttpError(404, 'Punch not found.');
     const { cin, cout, note } = parsePunchBody(body);
     const ov = findOverlap(p.employee_id, cin, cout, p.id);
     if (ov) throw new HttpError(409, `Overlaps an existing punch (${fmt(ov.clock_in)} - ${fmt(ov.clock_out)}).`);
-    audit('admin', 'punch_edited', p.employee_id, p.id, `was ${fmt(p.clock_in)} - ${fmt(p.clock_out)}; now ${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
+    audit(me.name, 'punch_edited', p.employee_id, p.id, `was ${fmt(p.clock_in)} - ${fmt(p.clock_out)}; now ${fmt(cin)} - ${fmt(cout)}${note ? ` | ${note}` : ''}`);
     Object.assign(p, { clock_in: cin, clock_out: cout, note, edited: 1, updated_at: now() });
     return p;
-  }, true);
-  route('DELETE', '/api/admin/punches/:id', ({ params, query }) => {
+  }, 'edit');
+  route('DELETE', '/api/admin/punches/:id', ({ me, params, query }) => {
     const i = state.punches.findIndex((x) => x.id === Number(params.id));
     if (i < 0) throw new HttpError(404, 'Punch not found.');
     const p = state.punches[i];
     const reason = (query.get('reason') || '').slice(0, 500);
     state.punches.splice(i, 1);
-    audit('admin', 'punch_deleted', p.employee_id, p.id, `${fmt(p.clock_in)} - ${fmt(p.clock_out)}${reason ? ` | ${reason}` : ''}`);
+    audit(me.name, 'punch_deleted', p.employee_id, p.id, `${fmt(p.clock_in)} - ${fmt(p.clock_out)}${reason ? ` | ${reason}` : ''}`);
     return { ok: true };
-  }, true);
+  }, 'edit');
 
-  route('GET', '/api/admin/report', ({ query }) => { const { from, to } = parseRange(query); return buildReport(from, to); }, true);
+  route('GET', '/api/admin/report', ({ query }) => { const { from, to } = parseRange(query); return buildReport(from, to); }, 'view');
   route('GET', '/api/admin/report.csv', ({ query }) => {
     const { from, to } = parseRange(query);
     const rep = buildReport(from, to);
@@ -1610,14 +1899,11 @@ return module.exports; })();
       for (const r of rep.rows) lines.push([r.name, rep.from, rep.to, r.regular.toFixed(2), r.overtime.toFixed(2), r.total.toFixed(2)]);
     }
     return { _text: lines.map((row) => row.map(csvCell).join(',')).join('\n') };
-  }, true);
+  }, 'view');
 
-  const publicSettings = () => {
-    const { admin_pin, ...s } = state.settings;
-    return { ...s, admin_pin_set: true };
-  };
-  route('GET', '/api/admin/settings', publicSettings, true);
-  route('PUT', '/api/admin/settings', ({ body }) => {
+  const publicSettings = () => ({ ...state.settings, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  route('GET', '/api/admin/settings', publicSettings, 'view');
+  route('PUT', '/api/admin/settings', ({ me, body }) => {
     const s = state.settings;
     const notes = [];
     if (body.company_name != null) {
@@ -1637,20 +1923,16 @@ return module.exports; })();
     if (body.pin_length != null && Number(body.pin_length) !== s.pin_length) {
       throw new HttpError(400, 'PIN length can only be changed before any employees are added.');
     }
-    if (body.new_admin_pin) {
-      if (!/^\d{4,8}$/.test(body.new_admin_pin)) throw new HttpError(400, 'Admin PIN must be 4-8 digits.');
-      s.admin_pin = body.new_admin_pin; notes.push('admin PIN changed');
-    }
-    if (notes.length) audit('admin', 'settings_changed', null, null, notes.join('; '));
+    if (notes.length) audit(me.name, 'settings_changed', null, null, notes.join('; '));
     return publicSettings();
-  }, true);
+  }, 'edit');
 
   route('GET', '/api/admin/audit', ({ query }) => {
     const limit = Math.min(500, Math.max(1, Number(query.get('limit')) || 200));
     const offset = Math.max(0, Number(query.get('offset')) || 0);
     return [...state.audit].sort((a, b) => (b.at - a.at) || (b.id - a.id)).slice(offset, offset + limit)
       .map((a) => ({ ...a, employee_name: a.employee_id ? (emp(a.employee_id) || {}).name : null }));
-  }, true);
+  }, 'view');
 
   // ---------- fetch shim ----------
   const realFetch = window.fetch ? window.fetch.bind(window) : null;
@@ -1666,9 +1948,20 @@ return module.exports; })();
         if (m && r.method === method) { match = { r, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; break; }
       }
       if (!match) throw new HttpError(404, 'Not found.');
-      if (match.r.admin && !adminSession) throw new HttpError(401, 'Admin login required.');
+      const auth = match.r.auth;
+      if (auth === 'device') {
+        const d = device();
+        if (!d) throw new HttpError(401, 'This tablet is not set up as a time clock.', { code: 'device_not_paired' });
+        d.last_seen_at = now();
+      }
+      let me = null;
+      if (auth === 'view' || auth === 'edit') {
+        me = manager(sessionManagerId);
+        if (!me || !me.active) throw new HttpError(401, 'Please log in.', { code: 'login_required' });
+        if (auth === 'edit' && me.role !== 'admin') throw new HttpError(403, 'Your account can view hours but not change them. Ask an admin.', { code: 'read_only' });
+      }
       const body = init.body ? JSON.parse(init.body) : {};
-      const out = match.r.handler({ body, params: match.params, query: url.searchParams });
+      const out = match.r.handler({ body, params: match.params, query: url.searchParams, me });
       if (method !== 'GET') save();
       if (out && out._text != null) return new Response(out._text, { status: 200, headers: { 'Content-Type': 'text/csv' } });
       return json(200, out);
@@ -1711,9 +2004,15 @@ return module.exports; })();
       shiftHours: (h) => `This shift: ${h} hours. See you next time!`,
       returning: (n) => `Returning in ${n}s`,
       title: (company) => `${company} Time Clock`.trim(),
+      pairTitle: 'Set up this tablet',
+      pairHelp: 'A manager can create a 6-digit setup code in Admin, under Settings, Time clock tablets.',
+      pairCode: 'Setup code',
+      pairButton: 'Set up',
+      pairAdmin: 'Manager log in',
       errors: {
+        bad_pairing_code: 'That setup code is not valid or has expired.',
         pin_not_recognized: 'PIN not recognized.',
-        locked: (secs) => `Too many wrong PINs. Try again in ${secs} seconds.`,
+        locked: (secs) => (secs > 90 ? `Too many attempts. Try again in ${Math.ceil(secs / 60)} minutes.` : `Too many wrong PINs. Try again in ${secs} seconds.`),
         already_in: 'You are already clocked in.',
         not_in: 'You are not clocked in.',
         offline: 'Cannot reach the time clock server.',
@@ -1742,9 +2041,15 @@ return module.exports; })();
       shiftHours: (h) => `Este turno: ${h} horas. ¡Hasta la próxima!`,
       returning: (n) => `Regresando en ${n} s`,
       title: (company) => `Reloj checador ${company}`.trim(),
+      pairTitle: 'Configurar esta tableta',
+      pairHelp: 'Un gerente puede crear un código de 6 dígitos en Admin, en Configuración, Tabletas del reloj.',
+      pairCode: 'Código de configuración',
+      pairButton: 'Configurar',
+      pairAdmin: 'Acceso para gerentes',
       errors: {
+        bad_pairing_code: 'El código no es válido o ya venció.',
         pin_not_recognized: 'PIN no reconocido.',
-        locked: (secs) => `Demasiados PIN incorrectos. Intente de nuevo en ${secs} segundos.`,
+        locked: (secs) => (secs > 90 ? `Demasiados intentos. Intente de nuevo en ${Math.ceil(secs / 60)} minutos.` : `Demasiados PIN incorrectos. Intente de nuevo en ${secs} segundos.`),
         already_in: 'Ya marcó su entrada.',
         not_in: 'No ha marcado su entrada.',
         offline: 'No se puede conectar con el servidor del reloj.',
@@ -1781,6 +2086,7 @@ return module.exports; })();
   let lastStatus = null; // re-render the status screen if the language changes
   let lastDone = null;
   let pinError = null; // { code, retry_after } so the message can be re-translated
+  let pairError = null;
 
   class ApiError extends Error {
     constructor(data) {
@@ -1819,9 +2125,10 @@ return module.exports; })();
     document.documentElement.lang = lang;
     for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = s[el.dataset.i18n];
     for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', s[el.dataset.i18nLabel]);
-    for (const b of $('langSwitch').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+    for (const b of document.querySelectorAll('.lang-switch button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
     if (companyName) document.title = s.title(companyName);
     setMsg(errorText(pinError));
+    $('pairMsg').textContent = errorText(pairError);
     tick();
     if (!$('statusView').classList.contains('hidden') && lastStatus) renderStatus(lastStatus);
     if (!$('doneView').classList.contains('hidden') && lastDone) renderDone(lastDone);
@@ -1834,8 +2141,8 @@ return module.exports; })();
     applyLanguage();
   }
 
-  $('langSwitch').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-lang]');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.lang-switch button[data-lang]');
     if (b) setLanguage(b.dataset.lang);
   });
 
@@ -1856,12 +2163,45 @@ return module.exports; })();
       $('company').textContent = companyName || 'Time Clock';
       document.title = t().title(companyName);
       if (pinError && pinError.code === 'offline') { pinError = null; setMsg(''); }
+      showPairing(!(info.device && info.device.paired));
       renderDots();
     } catch (e) {
       pinError = e;
       setMsg(errorText(e));
     }
   }
+
+  // ---------- tablet setup ----------
+  function showPairing(show) {
+    const view = $('pairView');
+    if (show === !view.classList.contains('hidden')) return;
+    view.classList.toggle('hidden', !show);
+    if (show) {
+      resetToPin();
+      $('pairCode').value = '';
+      $('pairCode').focus();
+    }
+  }
+
+  $('pairForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('pairBtn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    pairError = null;
+    $('pairMsg').textContent = '';
+    try {
+      await api('/api/kiosk/pair', { code: $('pairCode').value.trim() });
+      showPairing(false);
+      loadInfo();
+    } catch (err) {
+      pairError = err;
+      $('pairMsg').textContent = errorText(err);
+      $('pairCode').select();
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // ---------- PIN pad ----------
   function renderDots() {
@@ -1897,6 +2237,7 @@ return module.exports; })();
       currentPin = entered;
       showStatus(data);
     } catch (e) {
+      if (e.code === 'device_not_paired') { showPairing(true); return; }
       pinError = e;
       setMsg(errorText(e));
       const panel = $('pinPanel');
@@ -1917,6 +2258,7 @@ return module.exports; })();
 
   document.addEventListener('keydown', (e) => {
     if ($('kioskApp').hidden) return;
+    if (!$('pairView').classList.contains('hidden')) return;
     if (!$('statusView').classList.contains('hidden') || !$('doneView').classList.contains('hidden')) {
       if (e.key === 'Escape') resetToPin();
       return;
@@ -1971,6 +2313,7 @@ return module.exports; })();
       const data = await api('/api/kiosk/punch', { pin: currentPin, action: btn.dataset.action });
       showDone(data);
     } catch (e) {
+      if (e.code === 'device_not_paired') { showPairing(true); return; }
       $('stMsg').dataset.err = JSON.stringify({ code: e.code, retryAfter: e.retryAfter });
       $('stMsg').textContent = errorText(e);
       btn.disabled = false;
@@ -2056,7 +2399,9 @@ return module.exports; })();
   const $ = (id) => document.getElementById(id);
   const DAY = 86400000;
   let info = null;
+  let me = null; // the signed-in manager
   let settings = null;
+  let payPeriods = [];
   let employees = [];
   let auditOffset = 0;
 
@@ -2068,9 +2413,9 @@ return module.exports; })();
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && path.startsWith('/api/admin/') && !/login|setup/.test(path)) {
+    if (res.status === 401 && data.code === 'login_required') {
       showLogin();
-      throw new Error('Session expired. Please log in again.');
+      throw new Error('Please log in again.');
     }
     if (!res.ok) throw new Error(data.error || 'Something went wrong.');
     return data;
@@ -2088,6 +2433,12 @@ return module.exports; })();
       e.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
     }
     return e;
+  }
+
+  // Confirmations and short questions. The demo supplies window.ask, an in-page dialog.
+  function ask(message, opts = {}) {
+    if (window.ask) return window.ask(message, opts);
+    return Promise.resolve(opts.input ? window.prompt(message, '') : window.confirm(message));
   }
 
   function toast(msg) {
@@ -2111,6 +2462,7 @@ return module.exports; })();
   const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   const fmtDayYear = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const fmtFull = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const fmtRange = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const h2 = (n) => Number(n || 0).toFixed(2);
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -2124,8 +2476,8 @@ return module.exports; })();
   async function init() {
     info = await api('GET', '/api/info');
     document.title = `${info.company_name} Time Clock Admin`;
+    if (info.setup_needed) { showLogin(); return; }
     try {
-      await api('GET', '/api/admin/me');
       await enterAdmin();
     } catch {
       showLogin();
@@ -2133,33 +2485,44 @@ return module.exports; })();
   }
 
   function showLogin() {
+    me = null;
     $('adminView').classList.add('hidden');
     $('loginView').classList.remove('hidden');
-    const setup = !info.admin_pin_set;
-    if (setup) $('loginHint').textContent = 'First-time setup: choose an admin PIN (4-8 digits).';
-    $('loginConfirmWrap').classList.toggle('hidden', !setup);
-    $('loginBtn').textContent = setup ? 'Set admin PIN' : 'Log in';
-    $('loginPin').value = '';
+    const setup = !!(info && info.setup_needed);
+    $('loginHint').textContent = setup
+      ? 'First-time setup: create the first manager account. You can add other managers after.'
+      : 'Demo: the owner login is filled in. Use viewer@example.com / demo-viewer to see read-only access.';
+    for (const f of document.querySelectorAll('.setup-only')) f.classList.toggle('hidden', !setup);
+    $('loginName').required = setup;
+    $('loginConfirm').required = setup;
+    $('loginCode').required = setup;
+    $('loginPassword').autocomplete = setup ? 'new-password' : 'current-password';
+    $('loginBtn').textContent = setup ? 'Create account' : 'Log in';
+    $('loginPassword').value = '';
     $('loginConfirm').value = '';
-    $('loginPin').focus();
+    (setup ? $('loginName') : ($('loginEmail').value ? $('loginPassword') : $('loginEmail'))).focus();
   }
 
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('loginErr').textContent = '';
-    const pin = $('loginPin').value.trim();
+    const email = $('loginEmail').value.trim();
+    const password = $('loginPassword').value;
+    $('loginBtn').disabled = true;
     try {
-      if (!info.admin_pin_set) {
-        if (pin !== $('loginConfirm').value.trim()) throw new Error('PINs do not match.');
-        await api('POST', '/api/admin/setup', { pin });
-        info.admin_pin_set = true;
+      if (info.setup_needed) {
+        if (password !== $('loginConfirm').value) throw new Error('Passwords do not match.');
+        await api('POST', '/api/admin/setup', { name: $('loginName').value, email, password, setup_code: $('loginCode').value.trim() });
+        info.setup_needed = false;
       } else {
-        await api('POST', '/api/admin/login', { pin });
+        await api('POST', '/api/admin/login', { email, password });
       }
       await enterAdmin();
     } catch (err) {
       $('loginErr').textContent = err.message;
-      $('loginPin').value = '';
+      $('loginPassword').value = '';
+    } finally {
+      $('loginBtn').disabled = false;
     }
   });
 
@@ -2168,14 +2531,23 @@ return module.exports; })();
     showLogin();
   });
 
+  const canEdit = () => !!me && me.role === 'admin';
+
   async function enterAdmin() {
+    me = await api('GET', '/api/admin/me');
     settings = await api('GET', '/api/admin/settings');
+    payPeriods = (await api('GET', '/api/admin/pay-periods')).periods;
+    document.body.classList.toggle('role-viewer', !canEdit());
     $('adminTitle').textContent = settings.company_name;
+    $('meName').textContent = me.name;
+    $('meAvatar').textContent = initials(me.name);
+    $('meRole').textContent = canEdit() ? 'Admin' : 'Viewer (read only)';
+    $('pwUser').value = me.email;
     $('loginView').classList.add('hidden');
     $('adminView').classList.remove('hidden');
     await loadEmployees();
     initDates();
-    showTab(employees.length ? 'dashboard' : 'employees');
+    showTab(employees.length || !canEdit() ? 'dashboard' : 'employees');
   }
 
   // ---------- tabs ----------
@@ -2185,6 +2557,7 @@ return module.exports; })();
     punches: loadPunches,
     employees: renderEmployees,
     settings: renderSettings,
+    access: loadAccess,
     audit: () => { auditOffset = 0; $('auBody').innerHTML = ''; return loadAudit(); },
   };
 
@@ -2260,14 +2633,14 @@ return module.exports; })();
         otCell(e.week.overtime),
         el('td', { class: 'num' }, el('b', {}, h2(e.week.total))),
         el('td', { class: 'actions' }, e.clocked_in_at
-          ? el('button', { class: 'btn small', onclick: () => adminClockOut(e) }, 'Clock out')
+          ? el('button', { class: 'btn small edit-only', onclick: () => adminClockOut(e) }, 'Clock out')
           : ''),
       ));
     }
   }
 
   async function adminClockOut(e) {
-    if (!(await window.ask(`Clock out ${e.name} now?`, { ok: 'Clock out' }))) return;
+    if (!(await ask(`Clock out ${e.name} now?`, { ok: 'Clock out' }))) return;
     try {
       await api('POST', `/api/admin/employees/${e.id}/clock-out`);
       toast(`${e.name} clocked out.`);
@@ -2276,33 +2649,56 @@ return module.exports; })();
   }
 
   // ---------- dates ----------
+  // Pay periods are semi-monthly: the 1st to the 15th, and the 16th to the end of the month.
+  function periodLabel(p) {
+    const from = parseDateStr(p.from);
+    const to = parseDateStr(p.to);
+    return fmtRange.formatRange ? fmtRange.formatRange(from, to) : `${fmtRange.format(from)} to ${fmtRange.format(to)}`;
+  }
+
+  function fillPeriods() {
+    const sel = $('tsPreset');
+    sel.innerHTML = '';
+    sel.appendChild(el('optgroup', { label: 'Pay periods' }, payPeriods.map((p, i) =>
+      el('option', { value: `pp:${p.from}:${p.to}` }, periodLabel(p) + (i === 0 ? ' (current)' : i === 1 ? ' (last)' : '')))));
+    sel.appendChild(el('optgroup', { label: 'Other' },
+      el('option', { value: 'this_week' }, 'This workweek'),
+      el('option', { value: 'last_week' }, 'Last workweek'),
+      el('option', { value: 'custom' }, 'Custom dates')));
+  }
+
   function initDates() {
-    const today = new Date();
-    const ws = weekStart(today);
-    $('puFrom').value = dateStr(ws);
-    $('puTo').value = dateStr(addDays(ws, 6));
-    applyPreset('this_week');
+    fillPeriods();
+    const cur = payPeriods[0];
+    $('puFrom').value = cur.from;
+    $('puTo').value = cur.to;
+    applyPreset(`pp:${cur.from}:${cur.to}`);
   }
 
   function applyPreset(p) {
-    const today = new Date();
-    const ws = weekStart(today);
+    const ws = weekStart(new Date());
     let from; let to;
-    switch (p) {
-      case 'this_week': from = ws; to = addDays(ws, 6); break;
-      case 'last_week': from = addDays(ws, -7); to = addDays(ws, -1); break;
-      case 'last_2_weeks': from = addDays(ws, -14); to = addDays(ws, -1); break;
-      case 'this_month': from = new Date(today.getFullYear(), today.getMonth(), 1); to = new Date(today.getFullYear(), today.getMonth() + 1, 0); break;
-      case 'last_month': from = new Date(today.getFullYear(), today.getMonth() - 1, 1); to = new Date(today.getFullYear(), today.getMonth(), 0); break;
-      default: return;
+    if (p.startsWith('pp:')) {
+      [, from, to] = p.split(':');
+    } else if (p === 'this_week') {
+      from = dateStr(ws); to = dateStr(addDays(ws, 6));
+    } else if (p === 'last_week') {
+      from = dateStr(addDays(ws, -7)); to = dateStr(addDays(ws, -1));
+    } else {
+      return;
     }
     $('tsPreset').value = p;
-    $('tsFrom').value = dateStr(from);
-    $('tsTo').value = dateStr(to);
+    $('tsFrom').value = from;
+    $('tsTo').value = to;
   }
 
   $('tsPreset').addEventListener('change', () => { applyPreset($('tsPreset').value); loadTimesheet(); });
-  for (const id of ['tsFrom', 'tsTo']) $(id).addEventListener('change', () => { $('tsPreset').value = 'custom'; });
+  for (const id of ['tsFrom', 'tsTo']) {
+    $(id).addEventListener('change', () => {
+      const match = payPeriods.find((p) => p.from === $('tsFrom').value && p.to === $('tsTo').value);
+      $('tsPreset').value = match ? `pp:${match.from}:${match.to}` : 'custom';
+    });
+  }
 
   // ---------- timesheets ----------
   async function loadTimesheet() {
@@ -2315,7 +2711,7 @@ return module.exports; })();
     const rules = [];
     rules.push(r.rules.weeklyOtHours > 0 ? `Overtime after ${r.rules.weeklyOtHours} hours per week` : 'No weekly overtime');
     if (r.rules.dailyOtHours > 0) rules.push(`or ${r.rules.dailyOtHours} hours per day`);
-    $('tsRules').textContent = `${rules.join(' ')}. Workweek starts ${DAYS[r.rules.weekStartDay]}. Hours are decimal (7.50 = 7 h 30 m). Click an employee for a daily breakdown.`;
+    $('tsRules').textContent = `${rules.join(' ')}. Workweek starts ${DAYS[r.rules.weekStartDay]}. Overtime is counted by workweek, so a week that starts in the previous pay period counts those hours too. Hours are decimal (7.50 = 7 h 30 m). Click an employee for a daily breakdown.`;
 
     const worked = r.rows.filter((x) => x.total > 0).length;
     const otCount = r.rows.filter((x) => x.overtime > 0).length;
@@ -2426,7 +2822,7 @@ return module.exports; })();
           : el('span', { class: 'tag in dot' }, 'Still clocked in')),
         el('td', { class: 'num' }, h2((end - p.clock_in) / 3600000)),
         el('td', {}, p.edited ? el('span', { class: 'tag edited' }, 'Edited') : '', p.note ? ` ${p.note}` : ''),
-        el('td', { class: 'actions' }, el('button', { class: 'btn small', onclick: () => openPunchDlg(p) }, 'Edit')),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small edit-only', onclick: () => openPunchDlg(p) }, 'Edit')),
       ));
     }
   }
@@ -2481,7 +2877,7 @@ return module.exports; })();
 
   $('pdDelete').addEventListener('click', async () => {
     if (!editingPunch) return;
-    const reason = await window.ask('Delete this punch? This cannot be undone.', { input: true, placeholder: 'Reason (optional)', ok: 'Delete punch', danger: true });
+    const reason = await ask('Delete this punch? This cannot be undone. Enter a reason (optional):', { input: true, placeholder: 'Reason (optional)', ok: 'Delete punch', danger: true });
     if (reason === null) return;
     try {
       await api('DELETE', `/api/admin/punches/${editingPunch.id}?reason=${encodeURIComponent(reason)}`);
@@ -2503,7 +2899,7 @@ return module.exports; })();
     const body = $('empBody');
     body.innerHTML = '';
     if (!employees.length) {
-      body.appendChild(emptyRow(4, 'No employees yet. Click "Add employee" to get started.'));
+      body.appendChild(emptyRow(4, canEdit() ? 'No employees yet. Click "Add employee" to get started.' : 'No employees yet.'));
       return;
     }
     for (const e of employees) {
@@ -2513,7 +2909,7 @@ return module.exports; })();
           e.active ? el('span', { class: 'tag dot accent' }, 'Active') : el('span', { class: 'tag inactive' }, 'Inactive'),
           e.clocked_in_at ? [' ', el('span', { class: 'tag in dot' }, 'Clocked in')] : ''),
         el('td', { class: 'muted' }, fmtDayYear.format(new Date(e.created_at))),
-        el('td', { class: 'actions' }, el('button', { class: 'btn small', onclick: () => openEmpDlg(e) }, 'Edit')),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small edit-only', onclick: () => openEmpDlg(e) }, 'Edit')),
       ));
     }
   }
@@ -2573,9 +2969,10 @@ return module.exports; })();
     $('setWeekly').value = settings.weekly_ot_hours;
     $('setDaily').value = settings.daily_ot_hours;
     $('setWeekStart').value = String(settings.week_start_day);
-    $('setAdminPin').value = '';
-    $('setAdminPin2').value = '';
+    $('setTz').textContent = settings.time_zone ? `Days, weeks and pay periods follow the server's time zone: ${settings.time_zone}.` : '';
+    for (const f of $('setForm').querySelectorAll('input, select')) f.disabled = !canEdit();
     $('setErr').textContent = '';
+    $('pwErr').textContent = '';
   }
 
   $('setForm').addEventListener('submit', async (e) => {
@@ -2588,11 +2985,6 @@ return module.exports; })();
       daily_ot_hours: Number($('setDaily').value),
       week_start_day: Number($('setWeekStart').value),
     };
-    const np = $('setAdminPin').value.trim();
-    if (np) {
-      if (np !== $('setAdminPin2').value.trim()) { $('setErr').textContent = 'Admin PINs do not match.'; return; }
-      body.new_admin_pin = np;
-    }
     try {
       settings = await api('PUT', '/api/admin/settings', body);
       $('adminTitle').textContent = settings.company_name;
@@ -2600,6 +2992,156 @@ return module.exports; })();
       renderSettings();
     } catch (err) {
       $('setErr').textContent = err.message;
+    }
+  });
+
+  $('pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pwErr').textContent = '';
+    if ($('pwNew').value !== $('pwNew2').value) { $('pwErr').textContent = 'New passwords do not match.'; return; }
+    try {
+      await api('PUT', '/api/admin/me/password', { current_password: $('pwCurrent').value, new_password: $('pwNew').value });
+      $('pwForm').reset();
+      $('pwUser').value = me.email;
+      toast('Password changed.');
+    } catch (err) {
+      $('pwErr').textContent = err.message;
+    }
+  });
+
+  // ---------- access: managers and tablets ----------
+  function ago(ms) {
+    if (!ms) return 'Never';
+    const mins = Math.floor((Date.now() - ms) / 60000);
+    if (mins < 2) return 'Just now';
+    if (mins < 60) return `${mins} minutes ago`;
+    if (mins < 48 * 60) return `${Math.floor(mins / 60)} hours ago`;
+    return fmtDayYear.format(new Date(ms));
+  }
+
+  async function loadAccess() {
+    const [managers, devices] = await Promise.all([api('GET', '/api/admin/managers'), api('GET', '/api/admin/devices')]);
+    const mb = $('mgrBody');
+    mb.innerHTML = '';
+    for (const m of managers) {
+      mb.appendChild(el('tr', {},
+        el('td', {}, person(m.name, m.id === me.id ? `${m.email} (you)` : m.email)),
+        el('td', {},
+          m.role === 'admin' ? el('span', { class: 'tag accent' }, 'Admin') : el('span', { class: 'tag' }, 'Viewer'),
+          m.active ? '' : [' ', el('span', { class: 'tag inactive' }, 'Inactive')]),
+        el('td', { class: 'muted' }, ago(m.last_login_at)),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small', onclick: () => openMgrDlg(m) }, 'Edit')),
+      ));
+    }
+    const db = $('devBody');
+    db.innerHTML = '';
+    if (!devices.length) db.appendChild(emptyRow(4, 'No tablets set up yet. Click "Set up a tablet" to connect the shop tablet.'));
+    for (const d of devices) {
+      db.appendChild(el('tr', {},
+        el('td', {}, el('b', {}, d.name)),
+        el('td', { class: 'muted' }, fmtDayYear.format(new Date(d.created_at))),
+        el('td', { class: 'muted' }, ago(d.last_seen_at)),
+        el('td', { class: 'actions' }, el('button', { class: 'btn small danger', onclick: () => removeDevice(d) }, 'Remove')),
+      ));
+    }
+  }
+
+  async function removeDevice(d) {
+    if (!(await ask(`Remove "${d.name}"? It will stop working as a time clock until it is set up again.`, { ok: 'Remove tablet', danger: true }))) return;
+    try {
+      await api('DELETE', `/api/admin/devices/${d.id}`);
+      toast(`${d.name} removed.`);
+      loadAccess();
+    } catch (err) { toast(err.message); }
+  }
+
+  let editingMgr = null;
+  function openMgrDlg(m) {
+    editingMgr = m;
+    $('mgrDlgTitle').textContent = m ? `Edit ${m.name}` : 'Add manager';
+    $('mdName').value = m ? m.name : '';
+    $('mdEmail').value = m ? m.email : '';
+    $('mdRole').value = m ? m.role : 'viewer';
+    $('mdPassword').value = '';
+    $('mdPassword').required = !m;
+    $('mdPasswordLabel').textContent = m ? 'New password' : 'Password';
+    $('mdPasswordHint').textContent = m
+      ? 'Leave blank to keep their current password. Setting one signs them out everywhere.'
+      : 'At least 10 characters. Give it to them privately; they can change it under Settings.';
+    $('mdActiveWrap').classList.toggle('hidden', !m);
+    $('mdActive').checked = m ? !!m.active : true;
+    $('mdErr').textContent = '';
+    $('mgrDlg').showModal();
+    $('mdName').focus();
+  }
+
+  $('mgrAdd').addEventListener('click', () => openMgrDlg(null));
+  $('mdCancel').addEventListener('click', () => $('mgrDlg').close());
+  $('mdRandom').addEventListener('click', () => {
+    // 4 groups of 4 letters/digits, without look-alike characters.
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const arr = new Uint32Array(16);
+    crypto.getRandomValues(arr);
+    const s = Array.from(arr, (n) => chars[n % chars.length]).join('');
+    $('mdPassword').value = s.match(/.{4}/g).join('-');
+  });
+
+  $('mgrForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('mdErr').textContent = '';
+    const body = { name: $('mdName').value, email: $('mdEmail').value, role: $('mdRole').value };
+    if ($('mdPassword').value) body.password = $('mdPassword').value;
+    try {
+      if (editingMgr) {
+        body.active = $('mdActive').checked;
+        await api('PUT', `/api/admin/managers/${editingMgr.id}`, body);
+      } else {
+        await api('POST', '/api/admin/managers', body);
+      }
+      $('mgrDlg').close();
+      toast(body.password ? `Saved ${body.name.trim()}. Password: ${body.password}` : `Saved ${body.name.trim()}.`);
+      if (editingMgr && editingMgr.id === me.id) me = await api('GET', '/api/admin/me');
+      loadAccess().catch((err) => toast(err.message));
+    } catch (err) {
+      $('mdErr').textContent = err.message;
+    }
+  });
+
+  let pairTimer = null;
+  $('devAdd').addEventListener('click', () => {
+    $('dvName').value = '';
+    $('dvErr').textContent = '';
+    $('devStep1').classList.remove('hidden');
+    $('devStep2').classList.add('hidden');
+    $('dvCreate').classList.remove('hidden');
+    $('devDlg').showModal();
+    $('dvName').focus();
+  });
+  $('dvCancel').addEventListener('click', () => $('devDlg').close());
+  $('devDlg').addEventListener('close', () => {
+    clearInterval(pairTimer);
+    if (!$('adminView').classList.contains('hidden')) loadAccess().catch(() => {});
+  });
+  $('devForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('dvErr').textContent = '';
+    try {
+      const r = await api('POST', '/api/admin/devices/pairing-code', { name: $('dvName').value.trim() || undefined });
+      $('dvCode').textContent = r.code;
+      $('devStep1').classList.add('hidden');
+      $('devStep2').classList.remove('hidden');
+      $('dvCreate').classList.add('hidden');
+      const tick = () => {
+        const left = Math.max(0, Math.round((r.expires_at - Date.now()) / 60000));
+        $('dvExpires').textContent = left > 0
+          ? `For "${r.name}". Works once. Expires in ${left} minute${left === 1 ? '' : 's'}.`
+          : 'This code has expired. Close and get a new one.';
+      };
+      tick();
+      clearInterval(pairTimer);
+      pairTimer = setInterval(tick, 15000);
+    } catch (err) {
+      $('dvErr').textContent = err.message;
     }
   });
 
@@ -2615,12 +3157,20 @@ return module.exports; })();
     employee_updated: 'Employee updated',
     settings_changed: 'Settings changed',
     admin_pin_set: 'Admin PIN set',
+    manager_created: 'Manager added',
+    manager_updated: 'Manager updated',
+    device_paired: 'Tablet set up',
+    device_removed: 'Tablet removed',
+    pairing_code_created: 'Tablet code created',
+    backup_downloaded: 'Backup downloaded',
   };
 
   const ACTION_STYLE = {
     clock_in: 'in', clock_out: '', admin_clock_out: 'edited', punch_added: 'edited',
     punch_edited: 'edited', punch_deleted: 'inactive', employee_created: 'accent',
     employee_updated: 'accent', settings_changed: 'accent', admin_pin_set: 'accent',
+    manager_created: 'accent', manager_updated: 'accent', device_paired: 'accent',
+    device_removed: 'inactive', pairing_code_created: '', backup_downloaded: '',
   };
 
   async function loadAudit() {
@@ -2634,7 +3184,7 @@ return module.exports; })();
         el('td', {}, el('span', { class: `tag ${ACTION_STYLE[a.action] || ''}` }, ACTIONS[a.action] || a.action)),
         el('td', {}, a.employee_name || ''),
         el('td', { class: 'muted' }, a.details),
-        el('td', { class: 'muted' }, a.actor === 'kiosk' ? 'Time clock' : 'Admin'),
+        el('td', { class: 'muted' }, a.actor === 'kiosk' ? 'Time clock' : a.actor),
       ));
     }
     if (!body.children.length) body.appendChild(emptyRow(5, 'Nothing recorded yet.'));
@@ -2707,7 +3257,18 @@ return module.exports; })();
     $('adminApp').hidden = !admin;
     $('demoPill').hidden = admin;
     if (!admin) $('demoCard').hidden = true;
-    if (admin) { window.__kiosk.reset(); window.__adminInit(); } else { window.__kiosk.reload(); }
+    if (admin) {
+      window.__kiosk.reset();
+      window.__adminInit().then(() => {
+        // Fill in the demo owner login so visitors can just click Log in.
+        if (!$('loginView').classList.contains('hidden') && !$('loginPassword').value) {
+          $('loginEmail').value = window.__demo.logins[0].email;
+          $('loginPassword').value = window.__demo.logins[0].password;
+        }
+      });
+    } else {
+      window.__kiosk.reload();
+    }
     window.scrollTo(0, 0);
   }
   document.addEventListener('click', (e) => {
@@ -2724,8 +3285,6 @@ return module.exports; })();
     tr.children[1].firstChild.textContent = pin;
     tbody.appendChild(tr);
   }
-  $('demoAdminPin').textContent = window.__demo.adminPin;
-  $('loginHint').textContent = `Enter the admin PIN. In this demo it is ${window.__demo.adminPin}.`;
   $('demoPill').addEventListener('click', () => { $('demoCard').hidden = !$('demoCard').hidden; });
   $('demoClose').addEventListener('click', () => { $('demoCard').hidden = true; });
   async function reset() {

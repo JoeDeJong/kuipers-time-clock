@@ -356,6 +356,28 @@ h1, h2, h3 { text-wrap: balance; }
 .confirm-icon svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .confirm-icon.in span { background: var(--in-soft); color: var(--in-text); }
 .confirm-icon.out span { background: var(--out-soft); color: var(--out-text); }
+.confirm-icon.pair span { background: var(--accent-soft); color: var(--accent); }
+.pair-lang { display: inline-flex; margin-bottom: 18px; }
+.pair-card p { margin: 0 0 22px; line-height: 1.5; }
+.pair-input {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 14px;
+  font: inherit;
+  font-size: clamp(1.8rem, 6vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.pair-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pair-card .big-btn { min-height: 72px; }
+.pair-admin { display: inline-block; text-decoration: none; }
 .confirm-time { font-size: clamp(2.2rem, 7vw, 3rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: 6px 0 14px; }
 .countdown { color: var(--muted); margin-top: 14px; }
 
@@ -657,6 +679,31 @@ dialog .actions .spacer { flex: 1; }
   z-index: 100;
 }
 
+/* Signed-in manager */
+.me { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; min-width: 0; }
+.me .avatar { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.me b { display: block; color: #fff; font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me small { color: var(--sidebar-muted); font-size: 0.78rem; }
+.me > div { min-width: 0; }
+
+/* Viewers see everything but the controls that change data. */
+.role-viewer .edit-only { display: none !important; }
+
+
+.pw-panel { margin-top: 18px; max-width: 560px; }
+.pair-code {
+  margin: 14px 0 10px;
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 /* Admin: tablet and phone */
 @media (max-width: 1000px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -679,6 +726,7 @@ dialog .actions .spacer { flex: 1; }
   .sidebar-foot { order: 2; margin: 0; padding: 0; border: 0; flex-direction: row; }
   .sidebar-foot .nav-link { width: auto; }
   .sidebar-foot .nav-link .lbl { display: none; }
+  .me { display: none; }
   .nav { order: 3; flex: 1 0 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .nav button { width: auto; white-space: nowrap; flex: none; }
   .admin-main { padding: 20px 16px 40px; }

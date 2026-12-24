@@ -27,9 +27,15 @@
       shiftHours: (h) => `This shift: ${h} hours. See you next time!`,
       returning: (n) => `Returning in ${n}s`,
       title: (company) => `${company} Time Clock`.trim(),
+      pairTitle: 'Set up this tablet',
+      pairHelp: 'A manager can create a 6-digit setup code in Admin, under Settings, Time clock tablets.',
+      pairCode: 'Setup code',
+      pairButton: 'Set up',
+      pairAdmin: 'Manager log in',
       errors: {
+        bad_pairing_code: 'That setup code is not valid or has expired.',
         pin_not_recognized: 'PIN not recognized.',
-        locked: (secs) => `Too many wrong PINs. Try again in ${secs} seconds.`,
+        locked: (secs) => (secs > 90 ? `Too many attempts. Try again in ${Math.ceil(secs / 60)} minutes.` : `Too many wrong PINs. Try again in ${secs} seconds.`),
         already_in: 'You are already clocked in.',
         not_in: 'You are not clocked in.',
         offline: 'Cannot reach the time clock server.',
@@ -58,9 +64,15 @@
       shiftHours: (h) => `Este turno: ${h} horas. ¡Hasta la próxima!`,
       returning: (n) => `Regresando en ${n} s`,
       title: (company) => `Reloj checador ${company}`.trim(),
+      pairTitle: 'Configurar esta tableta',
+      pairHelp: 'Un gerente puede crear un código de 6 dígitos en Admin, en Configuración, Tabletas del reloj.',
+      pairCode: 'Código de configuración',
+      pairButton: 'Configurar',
+      pairAdmin: 'Acceso para gerentes',
       errors: {
+        bad_pairing_code: 'El código no es válido o ya venció.',
         pin_not_recognized: 'PIN no reconocido.',
-        locked: (secs) => `Demasiados PIN incorrectos. Intente de nuevo en ${secs} segundos.`,
+        locked: (secs) => (secs > 90 ? `Demasiados intentos. Intente de nuevo en ${Math.ceil(secs / 60)} minutos.` : `Demasiados PIN incorrectos. Intente de nuevo en ${secs} segundos.`),
         already_in: 'Ya marcó su entrada.',
         not_in: 'No ha marcado su entrada.',
         offline: 'No se puede conectar con el servidor del reloj.',
@@ -97,6 +109,7 @@
   let lastStatus = null; // re-render the status screen if the language changes
   let lastDone = null;
   let pinError = null; // { code, retry_after } so the message can be re-translated
+  let pairError = null;
 
   class ApiError extends Error {
     constructor(data) {
@@ -135,9 +148,10 @@
     document.documentElement.lang = lang;
     for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = s[el.dataset.i18n];
     for (const el of document.querySelectorAll('[data-i18n-label]')) el.setAttribute('aria-label', s[el.dataset.i18nLabel]);
-    for (const b of $('langSwitch').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+    for (const b of document.querySelectorAll('.lang-switch button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
     if (companyName) document.title = s.title(companyName);
     setMsg(errorText(pinError));
+    $('pairMsg').textContent = errorText(pairError);
     tick();
     if (!$('statusView').classList.contains('hidden') && lastStatus) renderStatus(lastStatus);
     if (!$('doneView').classList.contains('hidden') && lastDone) renderDone(lastDone);
@@ -150,8 +164,8 @@
     applyLanguage();
   }
 
-  $('langSwitch').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-lang]');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.lang-switch button[data-lang]');
     if (b) setLanguage(b.dataset.lang);
   });
 
@@ -172,12 +186,45 @@
       $('company').textContent = companyName || 'Time Clock';
       document.title = t().title(companyName);
       if (pinError && pinError.code === 'offline') { pinError = null; setMsg(''); }
+      showPairing(!(info.device && info.device.paired));
       renderDots();
     } catch (e) {
       pinError = e;
       setMsg(errorText(e));
     }
   }
+
+  // ---------- tablet setup ----------
+  function showPairing(show) {
+    const view = $('pairView');
+    if (show === !view.classList.contains('hidden')) return;
+    view.classList.toggle('hidden', !show);
+    if (show) {
+      resetToPin();
+      $('pairCode').value = '';
+      $('pairCode').focus();
+    }
+  }
+
+  $('pairForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('pairBtn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    pairError = null;
+    $('pairMsg').textContent = '';
+    try {
+      await api('/api/kiosk/pair', { code: $('pairCode').value.trim() });
+      showPairing(false);
+      loadInfo();
+    } catch (err) {
+      pairError = err;
+      $('pairMsg').textContent = errorText(err);
+      $('pairCode').select();
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // ---------- PIN pad ----------
   function renderDots() {
@@ -213,6 +260,7 @@
       currentPin = entered;
       showStatus(data);
     } catch (e) {
+      if (e.code === 'device_not_paired') { showPairing(true); return; }
       pinError = e;
       setMsg(errorText(e));
       const panel = $('pinPanel');
@@ -232,6 +280,7 @@
   });
 
   document.addEventListener('keydown', (e) => {
+    if (!$('pairView').classList.contains('hidden')) return;
     if (!$('statusView').classList.contains('hidden') || !$('doneView').classList.contains('hidden')) {
       if (e.key === 'Escape') resetToPin();
       return;
@@ -286,6 +335,7 @@
       const data = await api('/api/kiosk/punch', { pin: currentPin, action: btn.dataset.action });
       showDone(data);
     } catch (e) {
+      if (e.code === 'device_not_paired') { showPairing(true); return; }
       $('stMsg').dataset.err = JSON.stringify({ code: e.code, retryAfter: e.retryAfter });
       $('stMsg').textContent = errorText(e);
       btn.disabled = false;

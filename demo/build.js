@@ -38,6 +38,9 @@ function build() {
   kioskHtml = sub(kioskHtml,
     '<a class="admin-link" href="/admin" data-i18n="admin">Admin</a>',
     '<button type="button" class="admin-link" data-go="admin" data-i18n="admin">Admin</button>', 'admin link');
+  kioskHtml = sub(kioskHtml,
+    '<a class="cancel-btn pair-admin" href="/admin" data-i18n="pairAdmin">Manager log in</a>',
+    '<button type="button" class="cancel-btn pair-admin" data-go="admin" data-i18n="pairAdmin">Manager log in</button>', 'pairing admin link');
   kioskHtml = sub(kioskHtml, '      <div class="header-actions">',
     '      <button type="button" class="demo-pill" id="demoPill">Demo<span class="pill-long"> &middot; test PINs</span></button>\n      <div class="header-actions">', 'demo pill');
 
@@ -46,10 +49,10 @@ function build() {
   adminHtml = sub(adminHtml, '<a class="nav-link" href="/" id="toKiosk"', '<a class="nav-link" href="#" data-go="kiosk" id="toKiosk"', 'time clock link');
   adminHtml = sub(adminHtml, '<a href="/" class="btn ghost" id="loginBack">', '<a href="#" data-go="kiosk" class="btn ghost" id="loginBack">', 'back link');
   adminHtml = subRe(adminHtml, /\s*<button type="button" class="btn" id="tsPrint">[\s\S]*?<\/button>/, '', 'print button');
-  const i = adminHtml.indexOf('<div class="panel" id="backupPanel">');
-  const j = adminHtml.indexOf('<div class="save-bar">');
+  const i = adminHtml.indexOf('<div class="panel edit-only" id="backupPanel">');
+  const j = adminHtml.indexOf('<div class="save-bar edit-only">');
   if (i < 0 || j < 0) throw new Error('demo build: backup panel not found');
-  adminHtml = adminHtml.slice(0, i) + `<div class="panel">
+  adminHtml = adminHtml.slice(0, i) + `<div class="panel edit-only">
                 <div class="panel-head"><div><h2>Demo data</h2><p class="sub">The real app has a Download backup button here.</p></div></div>
                 <div class="panel-body form-grid">
                   <p class="hint">Wipe your test changes and start over with the sample employees and hours.</p>
@@ -67,19 +70,14 @@ function build() {
     '  window.__kiosk = { reset: resetToPin, reload: loadInfo };\n  applyLanguage();\n  renderDots();', 'expose kiosk');
 
   let adminJs = rd('public/js/admin.js');
-  adminJs = sub(adminJs, 'if (!confirm(`Clock out ${e.name} now?`)) return;',
-    "if (!(await window.ask(`Clock out ${e.name} now?`, { ok: 'Clock out' }))) return;", 'confirm');
-  adminJs = sub(adminJs, "const reason = prompt('Delete this punch? Enter a reason (optional):', '');",
-    "const reason = await window.ask('Delete this punch? This cannot be undone.', { input: true, placeholder: 'Reason (optional)', ok: 'Delete punch', danger: true });", 'prompt');
   adminJs = sub(adminJs,
     "    $('tsCsv').dataset.href = `/api/admin/report.csv?${q}`;\n    $('tsCsvDaily').dataset.href = `/api/admin/report.csv?${q}&detail=1`;\n",
     '    window.__csvQuery = q;\n', 'csv links');
   adminJs = subRe(adminJs, /  for \(const id of \['tsCsv', 'tsCsvDaily'\]\) \{[\s\S]*?\n  \}\n  \$\('tsPrint'\)[\s\S]*?\n  \}\);\n/, '', 'csv/print handlers');
   adminJs = subRe(adminJs, /  init\(\)\.catch\(\(e\) => \{\n[\s\S]*?\n  \}\);\n/,
     '  window.__adminInit = () => init().catch((e) => toast(e.message));\n', 'admin init');
-  adminJs = sub(adminJs,
-    "    $('loginHint').textContent = setup\n      ? 'First-time setup: choose an admin PIN (4-8 digits). You will use it to manage employees and hours.'\n      : 'Enter the admin PIN.';\n",
-    "    if (setup) $('loginHint').textContent = 'First-time setup: choose an admin PIN (4-8 digits).';\n", 'login hint');
+  adminJs = sub(adminJs, "      : 'Log in with your manager account.';",
+    "      : 'Demo: the owner login is filled in. Use viewer@example.com / demo-viewer to see read-only access.';", 'login hint');
 
   const hoursJs = 'window.__hours = (function () { const module = { exports: {} };\n' + rd('server/hours.js') + '\nreturn module.exports; })();';
 

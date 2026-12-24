@@ -68,6 +68,31 @@ function addDays(ms, days) {
   return d.getTime();
 }
 
+// ---------- Pay periods ----------
+// Semi-monthly: the 1st through the 15th, then the 16th through the last day
+// of the month. Returned as local-midnight timestamps; `to` is the LAST day
+// of the period (inclusive), matching the 'YYYY-MM-DD' ranges the API uses.
+function payPeriodFor(ms) {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  if (d.getDate() <= 15) {
+    return { from: new Date(y, m, 1).getTime(), to: new Date(y, m, 15).getTime() };
+  }
+  return { from: new Date(y, m, 16).getTime(), to: new Date(y, m + 1, 0).getTime() };
+}
+
+// The pay period containing `now` followed by the `count - 1` before it.
+function recentPayPeriods(now, count) {
+  const out = [];
+  let p = payPeriodFor(now);
+  for (let i = 0; i < count; i++) {
+    out.push({ from: dateKey(p.from), to: dateKey(p.to), current: i === 0 });
+    p = payPeriodFor(addDays(p.from, -1));
+  }
+  return out;
+}
+
 /**
  * Calculate regular and overtime hours for ONE employee.
  *
@@ -154,4 +179,6 @@ module.exports = {
   addDays,
   calculateHours,
   msToHours,
+  payPeriodFor,
+  recentPayPeriods,
 };
