@@ -1,0 +1,103 @@
+# Deploys the time clock to Fly.io. Works entirely from GitHub, so it can be
+# run from a phone: Actions tab -> "Deploy to Fly.io" -> Run workflow.
+#
+# One-time setup (repository Settings -> Secrets and variables -> Actions):
+#   Secret   FLY_API_TOKEN  a deploy token from the Fly.io dashboard
+#   Secret   SETUP_CODE     8+ digits you make up; you enter it to create the first manager
+#   Variable FLY_APP_NAME   (optional) the app name, if not the one in fly.toml
+#
+# The first run creates the app and its storage. After that, every change
+# merged to main is deployed automatically.
+name: Deploy to Fly.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: App name (becomes <name>.fly.dev). Leave blank to use fly.toml.
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - server/**
+      - public/**
+      - package.json
+      - Dockerfile
+      - fly.toml
+
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      SETUP_CODE: ${{ secrets.SETUP_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        id: cfg
+        env:
+          INPUT_APP: ${{ inputs.app_name }}
+          VAR_APP: ${{ vars.FLY_APP_NAME }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::warning::FLY_API_TOKEN is not set, so nothing was deployed. Add it under Settings -> Secrets and variables -> Actions."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          app="${INPUT_APP:-$VAR_APP}"
+          if [ -z "$app" ]; then app=$(sed -n 's/^app *= *"\(.*\)"/\1/p' fly.toml); fi
+          region=$(sed -n 's/^primary_region *= *"\(.*\)"/\1/p' fly.toml)
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "region=$region" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "Deploying app '$app' in region '$region'."
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.cfg.outputs.ready == 'true'
+
+      - name: Create the app (first run only)
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          APP: ${{ steps.cfg.outputs.app }}
+        run: |
+          if flyctl status --app "$APP" >/dev/null 2>&1; then
+            echo "App $APP already exists."
+          else
+            flyctl apps create "$APP" --org personal || {
+              echo "::error::Could not create app '$APP'. The name may be taken: run again with a different app name."
+              exit 1
+            }
+          fi
+
+      - name: Create storage for the database (first run only)
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          APP: ${{ steps.cfg.outputs.app }}
+          REGION: ${{ steps.cfg.outputs.region }}
+        run: |
+          if flyctl volumes list --app "$APP" | grep -q timeclock_data; then
+            echo "Storage already exists."
+          else
+            flyctl volumes create timeclock_data --size 1 --region "$REGION" --app "$APP" --yes
+          fi
+
+      - name: Save the setup code
+        if: steps.cfg.outputs.ready == 'true' && env.SETUP_CODE != ''
+        env:
+          APP: ${{ steps.cfg.outputs.app }}
+        run: flyctl secrets set "SETUP_CODE=$SETUP_CODE" --stage --app "$APP" >/dev/null
+
+      - name: Deploy
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          APP: ${{ steps.cfg.outputs.app }}
+        run: |
+          flyctl deploy --remote-only --ha=false --app "$APP"
+          echo "### Deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Time clock: https://$APP.fly.dev/  " >> "$GITHUB_STEP_SUMMARY"
+          echo "Managers: https://$APP.fly.dev/admin" >> "$GITHUB_STEP_SUMMARY"

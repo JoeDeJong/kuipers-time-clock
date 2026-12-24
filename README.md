@@ -67,6 +67,7 @@ Environment variables:
 | `HOST`                   | `0.0.0.0`           | Address to bind to |
 | `DB_PATH`                | `data/timeclock.db` | Where the database file lives |
 | `TRUST_PROXY`            | off                 | Set to `1` when running behind a hosting proxy that handles HTTPS (Fly.io, Render, Caddy, nginx). Turns on secure cookies and uses the real client address for lockouts. |
+| `SETUP_CODE`             | random              | Choose the first-time setup code yourself (8 to 20 digits) instead of reading it from the log. |
 | `REQUIRE_TABLET_PAIRING` | on                  | Set to `0` to let any browser use the PIN pad. Only do this on a private shop network. |
 
 ## First-time setup
@@ -123,6 +124,20 @@ Check your state's rules (some have daily overtime or double time). This app han
 ## Putting it online
 
 The cheapest dependable setup is one small cloud server. It costs about **$3 to $6 a month**, the shop needs no PC, and managers can check hours from anywhere. These steps use [Fly.io](https://fly.io); the included `Dockerfile` also works on Render, Railway, DigitalOcean or any VPS.
+
+### From a phone (deploys through GitHub)
+
+1. Sign up at https://fly.io. The Free plan is enough to start; you can switch to pay-as-you-go later.
+2. In the Fly.io dashboard, create a **deploy token** (Account → Access Tokens) and copy it.
+3. On GitHub, open this repository's **Settings → Secrets and variables → Actions** and add two **secrets**:
+   - `FLY_API_TOKEN`: the token from step 2
+   - `SETUP_CODE`: 8 or more digits you make up (you'll type it in once to create your account)
+4. Open the **Actions** tab → **Deploy to Fly.io** → **Run workflow**. To use a different web address than the one in `fly.toml`, type an app name in the box.
+5. When it finishes (a few minutes), the run's summary shows your addresses. Open `https://<app>.fly.dev/admin` and create your account with your setup code.
+
+After that, every change merged to `main` is deployed automatically.
+
+### From a computer
 
 1. Install the Fly command-line tool and sign up: https://fly.io/docs/flyctl/install/
 2. In `fly.toml`, change `app` to a unique name, and `TZ` to your time zone if you're not in Central time.

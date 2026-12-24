@@ -825,8 +825,12 @@ if (require.main === module) {
   const host = process.env.HOST || '0.0.0.0';
   const trustProxy = process.env.TRUST_PROXY === '1';
   const requireDevice = process.env.REQUIRE_TABLET_PAIRING !== '0';
+  // A setup code can be chosen ahead of time (e.g. as a hosting secret), so it never
+  // has to be read from the logs. Otherwise a random one is printed below.
+  const chosenCode = (process.env.SETUP_CODE || '').trim();
+  const setupCodeOk = /^\d{8,20}$/.test(chosenCode);
   const store = dbmod.open(dbPath);
-  const server = createApp(store, { trustProxy, requireDevice });
+  const server = createApp(store, { trustProxy, requireDevice, setupCode: setupCodeOk ? chosenCode : undefined });
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const housekeeping = () => {
@@ -851,8 +855,13 @@ if (require.main === module) {
     if (!requireDevice) console.warn('  NOTE: tablet pairing is OFF (REQUIRE_TABLET_PAIRING=0). Only do this on a private network.');
     if (store.countManagers() === 0) {
       console.log('');
-      console.log(`  First-time setup code: ${server.setupCode}`);
-      console.log('  Open /admin and enter this code to create the first manager account.');
+      if (chosenCode && !setupCodeOk) console.warn('  WARNING: SETUP_CODE must be 8 to 20 digits. Ignoring it and using a random code.');
+      if (setupCodeOk) {
+        console.log('  First-time setup: open /admin and enter the setup code you chose (SETUP_CODE).');
+      } else {
+        console.log(`  First-time setup code: ${server.setupCode}`);
+        console.log('  Open /admin and enter this code to create the first manager account.');
+      }
       console.log('');
     }
     const addrs = Object.values(os.networkInterfaces()).flat()
