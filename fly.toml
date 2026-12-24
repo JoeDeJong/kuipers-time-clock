@@ -1,34 +1,34 @@
-# Fly.io settings. See README "Putting it online".
-# Change `app` to a unique name before running `fly launch --copy-config`.
-app = "kuipers-time-clock"
-primary_region = "ord"
+# fly.toml app configuration file generated for kuipers-time-clock on 2026-12-24T19:03:04Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'kuipers-time-clock'
+primary_region = 'iad'
 
 [build]
-
 [env]
-  # Days, weeks and pay periods are split at midnight in this time zone.
-  TZ = "America/Chicago"
-  TRUST_PROXY = "1"
+  TRUST_PROXY = '1'
+  TZ = 'America/Chicago'
 
 [[mounts]]
-  source = "timeclock_data"
-  destination = "/data"
+  source = 'timeclock_data'
+  destination = '/data'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # Keep one machine running so the tablet never waits for a cold start.
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
 
   [[http_service.checks]]
-    interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
-    method = "GET"
-    path = "/healthz"
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '10s'
+    method = 'GET'
+    path = '/healthz'
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "256mb"
+  size = 'shared-cpu-1x'
+  memory = '256mb'
